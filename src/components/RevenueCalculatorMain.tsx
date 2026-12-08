@@ -54,7 +54,7 @@ interface RevenueCalculatorMainProps {
 }
 
 const PERIOD_OPTIONS: BillingPeriod[] = ['Bulanan', '3 Bulan', '6 Bulan', 'Tahunan'];
-const CATEGORIES = ['Semua', 'Standard', 'SMT', 'Plus TV', 'Oxylite Nov', 'Promo 11.11'];
+const CATEGORIES = ['Semua', 'Reguler', 'SMT', 'Plus TV', 'Oxylite Nov', 'Promo 11.11', 'Promo Desember'];
 
 export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
   darkMode,
@@ -451,92 +451,6 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
     localStorage.removeItem('oxykal_committed_items');
     localStorage.removeItem('oxycalc_selected_items');
     localStorage.removeItem('oxycalc_committed_items');
-  };
-
-  // Preset scenarios
-  const handleApplyPreset = (presetType: 'tier1' | 'tier2' | 'tier3') => {
-    let preset: SelectedItem[] = [];
-    if (presetType === 'tier1') {
-      preset = [
-        {
-          id: 'p-1',
-          packageId: 'pkg-100',
-          name: 'Stream 100 Mbps',
-          speed: '100 Mbps',
-          category: 'Standard',
-          price: 242000,
-          period: 'Bulanan',
-          qty: 12,
-        },
-        {
-          id: 'p-2',
-          packageId: 'pkg-150',
-          name: 'Stream 150 Mbps',
-          speed: '150 Mbps',
-          category: 'Standard',
-          price: 306000,
-          period: 'Bulanan',
-          qty: 3,
-        },
-      ];
-    } else if (presetType === 'tier2') {
-      preset = [
-        {
-          id: 'p-1',
-          packageId: 'pkg-100',
-          name: 'Stream 100 Mbps',
-          speed: '100 Mbps',
-          category: 'Standard',
-          price: 242000,
-          period: 'Bulanan',
-          qty: 14,
-        },
-        {
-          id: 'p-2',
-          packageId: 'pkg-200',
-          name: 'Stream 200 Mbps',
-          speed: '200 Mbps',
-          category: 'Standard',
-          price: 356000,
-          period: 'Bulanan',
-          qty: 4,
-        },
-      ];
-    } else if (presetType === 'tier3') {
-      preset = [
-        {
-          id: 'p-1',
-          packageId: 'pkg-100',
-          name: 'Stream 100 Mbps',
-          speed: '100 Mbps',
-          category: 'Standard',
-          price: 242000,
-          period: 'Bulanan',
-          qty: 15,
-        },
-        {
-          id: 'p-2',
-          packageId: 'pkg-200',
-          name: 'Stream 200 Mbps',
-          speed: '200 Mbps',
-          category: 'Standard',
-          price: 356000,
-          period: 'Bulanan',
-          qty: 5,
-        },
-        {
-          id: 'p-3',
-          packageId: 'pkg-tv-150',
-          name: 'Stream Plus TV 150 Mbps',
-          speed: '150 Mbps',
-          category: 'Plus TV',
-          price: 359000,
-          period: 'Tahunan',
-          qty: 2,
-        },
-      ];
-    }
-    setSelectedItems(preset);
   };
 
   // Check if draft in receipt differs from calculated screen items
@@ -1224,37 +1138,49 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
                         </div>
                       </div>
 
-                      {/* Calculator Buttons for 4 Billing Options */}
-                      <div className="grid grid-cols-4 gap-1 pt-1 border-t border-slate-200 dark:border-slate-800">
-                        <button
-                          onClick={() => handleAddFromCatalog(pkg, 'Bulanan')}
-                          className="py-1 bg-blue-600 hover:bg-blue-700 text-white font-black text-[9px] uppercase rounded-md transition-transform active:scale-95 cursor-pointer text-center truncate"
-                          title="Tambah 1 Bulan"
-                        >
-                          + Bln
-                        </button>
-                        <button
-                          onClick={() => handleAddFromCatalog(pkg, '3 Bulan')}
-                          className="py-1 bg-pink-600 hover:bg-pink-700 text-white font-black text-[9px] uppercase rounded-md transition-transform active:scale-95 cursor-pointer text-center truncate"
-                          title="Tambah 3 Bulan"
-                        >
-                          + 3Bln
-                        </button>
-                        <button
-                          onClick={() => handleAddFromCatalog(pkg, '6 Bulan')}
-                          className="py-1 bg-purple-600 hover:bg-purple-700 text-white font-black text-[9px] uppercase rounded-md transition-transform active:scale-95 cursor-pointer text-center truncate"
-                          title="Tambah 6 Bulan (Semesterly)"
-                        >
-                          + 6Bln
-                        </button>
-                        <button
-                          onClick={() => handleAddFromCatalog(pkg, 'Tahunan')}
-                          className="py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-[9px] uppercase rounded-md transition-transform active:scale-95 cursor-pointer text-center truncate"
-                          title="Tambah 1 Tahun"
-                        >
-                          + Thn
-                        </button>
-                      </div>
+                      {/* Calculator Buttons for Billing Options */}
+                      {['Oxylite Nov', 'Promo 11.11', 'Promo Desember'].includes(pkg.category) ? (
+                        <div className="pt-1 border-t border-slate-200 dark:border-slate-800">
+                          <button
+                            onClick={() => handleAddFromCatalog(pkg, 'Bulanan')}
+                            className="w-full py-1 bg-blue-600 hover:bg-blue-700 text-white font-black text-[9px] uppercase rounded-md transition-transform active:scale-95 cursor-pointer text-center truncate"
+                            title="Tambah 1 Bulan"
+                          >
+                            + Bln
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-4 gap-1 pt-1 border-t border-slate-200 dark:border-slate-800">
+                          <button
+                            onClick={() => handleAddFromCatalog(pkg, 'Bulanan')}
+                            className="py-1 bg-blue-600 hover:bg-blue-700 text-white font-black text-[9px] uppercase rounded-md transition-transform active:scale-95 cursor-pointer text-center truncate"
+                            title="Tambah 1 Bulan"
+                          >
+                            + Bln
+                          </button>
+                          <button
+                            onClick={() => handleAddFromCatalog(pkg, '3 Bulan')}
+                            className="py-1 bg-pink-600 hover:bg-pink-700 text-white font-black text-[9px] uppercase rounded-md transition-transform active:scale-95 cursor-pointer text-center truncate"
+                            title="Tambah 3 Bulan"
+                          >
+                            + 3Bln
+                          </button>
+                          <button
+                            onClick={() => handleAddFromCatalog(pkg, '6 Bulan')}
+                            className="py-1 bg-purple-600 hover:bg-purple-700 text-white font-black text-[9px] uppercase rounded-md transition-transform active:scale-95 cursor-pointer text-center truncate"
+                            title="Tambah 6 Bulan (Semesterly)"
+                          >
+                            + 6Bln
+                          </button>
+                          <button
+                            onClick={() => handleAddFromCatalog(pkg, 'Tahunan')}
+                            className="py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-[9px] uppercase rounded-md transition-transform active:scale-95 cursor-pointer text-center truncate"
+                            title="Tambah 1 Tahun"
+                          >
+                            + Thn
+                          </button>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -1278,29 +1204,6 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
                       Bersihkan
                     </button>
                   )}
-                </div>
-
-                {/* Quick Presets */}
-                <div className="shrink-0 flex items-center gap-1">
-                  <span className="text-[9px] font-black uppercase text-slate-400">Preset:</span>
-                  <button
-                    onClick={() => handleApplyPreset('tier1')}
-                    className="px-1.5 py-0.5 bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-300 font-extrabold text-[9px] rounded-md border border-blue-200 dark:border-blue-800 cursor-pointer"
-                  >
-                    15 SA (T1)
-                  </button>
-                  <button
-                    onClick={() => handleApplyPreset('tier2')}
-                    className="px-1.5 py-0.5 bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-300 font-extrabold text-[9px] rounded-md border border-indigo-200 dark:border-indigo-800 cursor-pointer"
-                  >
-                    18 SA (T2)
-                  </button>
-                  <button
-                    onClick={() => handleApplyPreset('tier3')}
-                    className="px-1.5 py-0.5 bg-amber-50 dark:bg-amber-950 text-amber-600 dark:text-amber-300 font-extrabold text-[9px] rounded-md border border-amber-200 dark:border-amber-800 cursor-pointer"
-                  >
-                    22 SA (T3)
-                  </button>
                 </div>
 
                 {/* SCROLLABLE RECEIPT ITEMS LIST */}
@@ -1343,17 +1246,23 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
 
                           <div className="flex items-center gap-1 shrink-0">
                             {/* Period */}
-                            <select
-                              value={item.period}
-                              onChange={(e) => handleUpdatePeriod(item.id, e.target.value as BillingPeriod)}
-                              className="px-1 py-0.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md text-[10px] font-bold"
-                            >
-                              {PERIOD_OPTIONS.map((p) => (
-                                <option key={p} value={p}>
-                                  {p}
-                                </option>
-                              ))}
-                            </select>
+                            {['Oxylite Nov', 'Promo 11.11', 'Promo Desember'].includes(item.category) ? (
+                              <span className="px-1.5 py-0.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md text-[10px] font-bold">
+                                Bulanan
+                              </span>
+                            ) : (
+                              <select
+                                value={item.period}
+                                onChange={(e) => handleUpdatePeriod(item.id, e.target.value as BillingPeriod)}
+                                className="px-1 py-0.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md text-[10px] font-bold"
+                              >
+                                {PERIOD_OPTIONS.map((p) => (
+                                  <option key={p} value={p}>
+                                    {p}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
 
                             {/* Stepper */}
                             <div className="flex items-center border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-800">

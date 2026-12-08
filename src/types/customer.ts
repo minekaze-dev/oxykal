@@ -7,7 +7,7 @@ export interface ISPPackage {
   name: string;
   speed: string;
   price: number;
-  category: 'Standard' | 'Plus TV' | 'SMT' | 'Oxylite Nov' | 'Promo 11.11';
+  category: 'Reguler' | 'Plus TV' | 'SMT' | 'Oxylite Nov' | 'Promo 11.11' | 'Promo Desember';
 }
 
 export interface Customer {

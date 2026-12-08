@@ -6,14 +6,14 @@ export const MASTER_PACKAGES: ISPPackage[] = [
     name: 'Stream 50 Mbps',
     speed: '50 Mbps',
     price: 185000,
-    category: 'Standard',
+    category: 'Reguler',
   },
   {
     id: 'pkg-50-b',
     name: 'Stream 50 Mbps (Reguler)',
     speed: '50 Mbps',
     price: 199000,
-    category: 'Standard',
+    category: 'Reguler',
   },
   {
     id: 'pkg-75',
@@ -48,7 +48,7 @@ export const MASTER_PACKAGES: ISPPackage[] = [
     name: 'Stream 100 Mbps',
     speed: '100 Mbps',
     price: 242000,
-    category: 'Standard',
+    category: 'Reguler',
   },
 
   {
@@ -56,14 +56,14 @@ export const MASTER_PACKAGES: ISPPackage[] = [
     name: 'Stream 150 Mbps',
     speed: '150 Mbps',
     price: 306000,
-    category: 'Standard',
+    category: 'Reguler',
   },
   {
     id: 'pkg-200',
     name: 'Stream 200 Mbps',
     speed: '200 Mbps',
     price: 356000,
-    category: 'Standard',
+    category: 'Reguler',
   },
   {
     id: 'pkg-tv-100',
@@ -106,6 +106,20 @@ export const MASTER_PACKAGES: ISPPackage[] = [
     speed: '400 Mbps',
     price: 356000,
     category: 'Promo 11.11',
+  },
+  {
+    id: 'pkg-promo-des-75',
+    name: 'Promo Desember 75 Mbps',
+    speed: '75 Mbps',
+    price: 185000,
+    category: 'Promo Desember',
+  },
+  {
+    id: 'pkg-promo-des-100',
+    name: 'Promo Desember 100 Mbps',
+    speed: '100 Mbps',
+    price: 199000,
+    category: 'Promo Desember',
   },
   {
     id: 'pkg-oxylite-nov-10-jawa',

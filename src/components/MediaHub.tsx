@@ -558,9 +558,9 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                         </button>
                       </form>
                     ) : (
-                      <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex items-start justify-between gap-1.5">
                         <h2
-                          className="text-sm font-bold text-slate-900 dark:text-white truncate"
+                          className="text-xs font-bold leading-snug text-slate-900 dark:text-white line-clamp-2 min-h-[2.2rem] break-words"
                           title={item.title}
                         >
                           {item.title}
@@ -568,7 +568,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                         <button
                           type="button"
                           onClick={(e) => handleStartRename(item, e)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-950/40 transition-colors cursor-pointer shrink-0"
+                          className="p-1 -mt-0.5 rounded-lg text-slate-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-950/40 transition-colors cursor-pointer shrink-0"
                           title="Edit judul media"
                         >
                           <Pencil className="w-3.5 h-3.5" />

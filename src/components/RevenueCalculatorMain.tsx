@@ -20,22 +20,24 @@ import {
   Send,
   User,
   Sparkles,
-  ArrowRight,
   Home,
   Loader2,
   RotateCcw,
-  Zap,
-  BarChart2,
-  Play,
   Plus,
   FileSpreadsheet,
   Upload,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { BillingPeriod, ISPPackage } from '../types/customer';
 import { MASTER_PACKAGES } from '../data/packages';
 import { calculateRevenue } from '../helpers/revenueCalculator';
 import { getCurrentTier, getTierProgress } from '../helpers/tierCalculator';
 import { formatRupiah } from '../helpers/currency';
+import { loadAllMediaItems } from '../helpers/mediaStorage';
+import { TabletHomeScreen } from './TabletHomeScreen';
+import { TabletLockScreen } from './TabletLockScreen';
+import { MediaHub } from './MediaHub';
+import { SupabaseSqlModal } from './SupabaseSqlModal';
 
 export interface SelectedItem {
   id: string;
@@ -60,8 +62,27 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
   darkMode,
   onToggleDarkMode,
 }) => {
-  // Navigation View Mode: 'landing' vs 'calculator'
-  const [viewMode, setViewMode] = useState<'landing' | 'calculator'>('landing');
+  // Lock screen state (starts locked on initial load)
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
+  const [showSqlModal, setShowSqlModal] = useState<boolean>(false);
+
+  // Navigation View Mode: 'home' (Tablet Home Screen) | 'calculator' | 'media'
+  const [viewMode, setViewMode] = useState<'home' | 'calculator' | 'media'>('home');
+  const [mediaCount, setMediaCount] = useState<number>(1);
+
+  useEffect(() => {
+    let active = true;
+    loadAllMediaItems().then((items) => {
+      if (!active) return;
+      setMediaCount(items.length);
+      items.forEach((it) => {
+        if (!it.isSample && it.url.startsWith('blob:')) URL.revokeObjectURL(it.url);
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // 1. Sales Rep Info & Goal (Saved to LocalStorage)
   const [salesName, setSalesName] = useState<string>(() => {
@@ -618,109 +639,42 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
           <div className="w-1.5 h-1.5 rounded-full bg-slate-500 dark:bg-slate-400"></div>
         </div>
 
-        {/* MAIN CONTAINER: NORMAL WEB ON MOBILE, TABLET BEZEL ON SM/LG */}
-        <main className={`flex-1 min-h-0 w-full rounded-none sm:rounded-[3rem] p-0 sm:p-4 lg:p-5 flex flex-col gap-2 lg:gap-3 relative transition-all duration-300 bg-slate-100 dark:bg-slate-950 sm:bg-slate-200 sm:dark:bg-slate-950 border-0 sm:border-[20px] border-slate-300 dark:border-slate-800/95 sm:shadow-[0_25px_60px_rgba(0,0,0,0.15)] sm:dark:shadow-[0_25px_60px_rgba(0,0,0,0.5)] ring-0 sm:ring-1 sm:ring-slate-400/70 sm:dark:ring-slate-700/70 ${viewMode === 'landing' ? 'overflow-hidden' : 'overflow-y-auto lg:overflow-hidden'}`}>
+        {/* MAIN CONTAINER: NORMAL WEB ON MOBILE, ROUNDED TABLET BEZEL WITH ROUNDED INNER SCREEN ON SM/LG */}
+        <main className={`flex-1 min-h-0 w-full rounded-none sm:rounded-[3rem] p-0 sm:p-4 lg:p-5 flex flex-col gap-2 lg:gap-3 relative transition-all duration-300 bg-slate-100 dark:bg-slate-950 sm:bg-slate-200 sm:dark:bg-slate-950 border-0 sm:border-[20px] border-slate-300 dark:border-slate-800/95 sm:shadow-[0_25px_60px_rgba(0,0,0,0.15)] sm:dark:shadow-[0_25px_60px_rgba(0,0,0,0.5)] ring-0 sm:ring-1 sm:ring-slate-400/70 sm:dark:ring-slate-700/70 ${!isUnlocked || viewMode !== 'calculator' ? 'overflow-hidden' : 'overflow-y-auto lg:overflow-hidden'}`}>
 
-        {viewMode === 'landing' ? (
-          /* LANDING PAGE VIEW INSIDE FULL TABLET DISPLAY SCREEN */
-          <div className="flex-1 min-h-0 w-full flex flex-col justify-between p-2.5 sm:p-6 md:p-8 text-center animate-in fade-in zoom-in-95 duration-300 relative overflow-hidden bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-white rounded-none sm:rounded-2xl transition-colors duration-200 border-0 sm:border sm:border-slate-200/80 sm:dark:border-slate-800/80">
-            
-            {/* SUBTLE BACKGROUND WALLPAPER WITH FADED SHADOW EFFECT */}
-            <div className="absolute inset-0 pointer-events-none select-none overflow-hidden rounded-none sm:rounded-2xl z-0" aria-hidden="true">
-              <img
-                src="https://imgur.com/7lzkq1g.jpg"
-                alt=""
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover object-center opacity-15 dark:opacity-20 mix-blend-multiply dark:mix-blend-screen scale-100 brightness-110 contrast-105"
-              />
-              <div className="absolute inset-0 bg-gradient-to-b from-slate-100/70 via-slate-100/50 to-slate-100/80 dark:from-slate-950/80 dark:via-slate-950/60 dark:to-slate-950/90"></div>
-            </div>
-
-            {/* TOP BAR WITH BRAND LOGO + THEME TOGGLE & SHARE */}
-            <div className="relative z-10 w-full flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 sm:pb-3 shrink-0">
-              {/* Brand Logo & Clean Name */}
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <img
-                  src="https://i.imgur.com/YWbzvKD.jpg"
-                  alt="OxyKal Logo"
-                  referrerPolicy="no-referrer"
-                  className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg object-cover border border-slate-300 dark:border-slate-700 shadow-xs shrink-0"
-                />
-                <span className="text-sm sm:text-base font-black tracking-wider text-slate-900 dark:text-white uppercase leading-none font-mono">
-                  Oxy<span className="text-orange-600 dark:text-orange-400">Kal</span>
-                </span>
-              </div>
-
-              {/* Action Buttons: Theme Toggle */}
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={onToggleDarkMode}
-                  className="p-1.5 bg-slate-200/80 dark:bg-slate-800/80 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg transition-colors cursor-pointer border border-slate-300 dark:border-slate-700"
-                  title="Toggle Dark/Light Mode"
-                >
-                  {darkMode ? <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" /> : <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
-                </button>
-              </div>
-            </div>
-
-            {/* MAIN CENTERED HERO CONTENT */}
-            <div className="relative z-10 flex-1 flex flex-col items-center justify-center space-y-3 sm:space-y-6 md:space-y-8 py-2 sm:py-6 my-auto max-w-3xl mx-auto w-full text-center">
-              {/* Title & Tagline */}
-              <div className="space-y-1.5 sm:space-y-4 max-w-2xl w-full flex flex-col items-center justify-center">
-                <div className="inline-flex items-center gap-2 text-orange-700 dark:text-orange-400/90 font-mono text-[10px] sm:text-xs md:text-sm font-bold tracking-widest uppercase bg-white/90 dark:bg-slate-950/90 px-2.5 py-1 sm:px-3.5 sm:py-1.5 rounded-full border border-slate-300 dark:border-slate-800 shadow-xs">
-                  <span>OxyKal Revenue Simulator</span>
-                </div>
-                <h1 className="text-3xl sm:text-5xl md:text-7xl font-bold font-handwriting text-slate-900 dark:text-white leading-tight flex items-center justify-center flex-wrap gap-1.5 sm:gap-3 text-center">
-                  <span>Kalkulator</span>
-                  <span className="text-orange-600 dark:text-orange-400">Revenue</span>
-                  <img 
-                    src="https://i.imgur.com/niUBncI.jpg" 
-                    alt="Oxygen.id Logo" 
-                    className="h-[0.8em] sm:h-[0.95em] w-auto object-contain inline-block align-middle mix-blend-multiply dark:mix-blend-screen"
-                    referrerPolicy="no-referrer"
-                  />
-                </h1>
-                <p className="text-xs sm:text-base md:text-lg text-slate-600 dark:text-slate-300 font-medium leading-relaxed max-w-xl mx-auto text-center px-1">
-                  Simulasi perhitungan revenue dan estimasi komisi berdasarkan tier secara cepat & akurat 90%.
-                </p>
-              </div>
-
-              {/* Feature Badges */}
-              <div className="grid grid-cols-3 gap-1.5 sm:gap-3 w-full max-w-2xl text-left">
-                <div className="p-2 sm:p-3.5 bg-white/90 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800 rounded-lg sm:rounded-xl flex items-center gap-2 sm:gap-3 shadow-xs hover:border-orange-500/40 transition-colors">
-                  <Zap className="w-4 h-4 sm:w-6 sm:h-6 text-amber-500 dark:text-amber-400 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-[10px] sm:text-xs md:text-sm font-black text-slate-900 dark:text-white truncate">Hitung Cepat</div>
-                    <div className="text-[9px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate hidden xs:block sm:block">Simulasi Perhitungan SA</div>
-                  </div>
-                </div>
-                <div className="p-2 sm:p-3.5 bg-white/90 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800 rounded-lg sm:rounded-xl flex items-center gap-2 sm:gap-3 shadow-xs hover:border-orange-500/40 transition-colors">
-                  <BarChart2 className="w-4 h-4 sm:w-6 sm:h-6 text-orange-600 dark:text-orange-400 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-[10px] sm:text-xs md:text-sm font-black text-slate-900 dark:text-white truncate">Tier Stats</div>
-                    <div className="text-[9px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate hidden xs:block sm:block">Otomatis Progres Target</div>
-                  </div>
-                </div>
-                <div className="p-2 sm:p-3.5 bg-white/90 dark:bg-slate-950/90 border border-slate-200 dark:border-slate-800 rounded-lg sm:rounded-xl flex items-center gap-2 sm:gap-3 shadow-xs hover:border-orange-500/40 transition-colors">
-                  <Share2 className="w-4 h-4 sm:w-6 sm:h-6 text-blue-600 dark:text-blue-400 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="text-[10px] sm:text-xs md:text-sm font-black text-slate-900 dark:text-white truncate">Cetak Revenue</div>
-                    <div className="text-[9px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate hidden xs:block sm:block">Export ke Excel</div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Big Action Button */}
-              <button
-                onClick={() => setViewMode('calculator')}
-                className="px-5 py-2.5 sm:px-8 sm:py-3.5 bg-orange-500 hover:bg-orange-400 active:scale-95 text-slate-950 font-black text-xs sm:text-base md:text-lg uppercase tracking-wider rounded-lg sm:rounded-xl shadow-lg hover:shadow-orange-500/30 transition-all flex items-center gap-2 sm:gap-3 cursor-pointer ring-2 sm:ring-4 ring-orange-400/40 hover:ring-orange-400 shrink-0"
-              >
-                <Play className="w-4 h-4 sm:w-6 sm:h-6 fill-slate-950 shrink-0" />
-                <span>MULAI SIMULASI</span>
-                <ArrowRight className="w-4 h-4 sm:w-6 sm:h-6 shrink-0" />
-              </button>
-            </div>
+        {!isUnlocked && (
+          <div className="absolute inset-0 sm:inset-4 lg:inset-5 z-40 overflow-hidden rounded-none sm:rounded-[1.75rem]">
+            <TabletLockScreen
+              onUnlock={() => {
+                setIsUnlocked(true);
+                setViewMode('home');
+              }}
+              onOpenSqlModal={() => setShowSqlModal(true)}
+            />
           </div>
+        )}
+
+        {viewMode === 'home' ? (
+          <TabletHomeScreen
+            darkMode={darkMode}
+            onToggleDarkMode={onToggleDarkMode}
+            onOpenCalculator={() => setViewMode('calculator')}
+            onOpenMedia={() => setViewMode('media')}
+            onLock={() => {
+              setViewMode('home');
+              setIsUnlocked(false);
+            }}
+            savedItemCount={selectedItems.length}
+            targetSa={targetSa}
+            mediaCount={mediaCount}
+          />
+        ) : viewMode === 'media' ? (
+          <MediaHub
+            darkMode={darkMode}
+            onToggleDarkMode={onToggleDarkMode}
+            onGoHome={() => setViewMode('home')}
+            onMediaCountChange={setMediaCount}
+          />
         ) : (
           /* MAIN CALCULATOR WORKSPACE */
           <>
@@ -840,9 +794,17 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
                   </button>
 
                   <button
-                    onClick={() => setViewMode('landing')}
+                    onClick={() => setViewMode('media')}
                     className="p-1 sm:p-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-md transition-colors cursor-pointer shrink-0"
-                    title="Kembali ke Landing Page"
+                    title="Buka Media Promo (Brosur & Video)"
+                  >
+                    <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+                  </button>
+
+                  <button
+                    onClick={() => setViewMode('home')}
+                    className="p-1 sm:p-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-md transition-colors cursor-pointer shrink-0"
+                    title="Kembali ke Beranda Tablet"
                   >
                     <Home className="w-3.5 h-3.5 shrink-0" />
                   </button>
@@ -1424,6 +1386,11 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
           </div>
         </div>
       )}
+
+      <SupabaseSqlModal
+        isOpen={showSqlModal}
+        onClose={() => setShowSqlModal(false)}
+      />
     </div>
   );
 };

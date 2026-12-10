@@ -70,17 +70,18 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
 
   // Navigation View Mode: 'home' (Tablet Home Screen) | 'calculator' | 'media'
   const [viewMode, setViewMode] = useState<'home' | 'calculator' | 'media'>('home');
-  const [mediaCount, setMediaCount] = useState<number>(1);
+  const [mediaCount, setMediaCount] = useState<number>(0);
 
   useEffect(() => {
     let active = true;
-    loadAllMediaItems().then((items) => {
-      if (!active) return;
-      setMediaCount(items.length);
-      items.forEach((it) => {
-        if (!it.isSample && it.url.startsWith('blob:')) URL.revokeObjectURL(it.url);
+    loadAllMediaItems()
+      .then((items) => {
+        if (!active) return;
+        setMediaCount(items.length);
+      })
+      .catch((err) => {
+        console.error('Failed to fetch media count from Supabase:', err);
       });
-    });
     return () => {
       active = false;
     };

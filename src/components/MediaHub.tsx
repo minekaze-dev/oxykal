@@ -31,7 +31,6 @@ import {
   saveMediaFile,
   updateMediaMetadata,
   deleteMediaItem,
-  restoreSampleMediaItem,
   downloadMediaItem,
   formatFileSize,
   detectMediaKind,
@@ -94,28 +93,30 @@ export const MediaHub: React.FC<MediaHubProps> = ({
 
   useEffect(() => {
     let active = true;
-    const loadedUrls: string[] = [];
 
-    loadAllMediaItems().then((loaded) => {
-      if (!active) {
-        loaded.forEach((it) => {
-          if (!it.isSample && it.url.startsWith('blob:')) URL.revokeObjectURL(it.url);
-        });
-        return;
-      }
-      loaded.forEach((it) => {
-        if (!it.isSample && it.url.startsWith('blob:')) loadedUrls.push(it.url);
+    loadAllMediaItems()
+      .then((loaded) => {
+        if (!active) return;
+        setItems(loaded);
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (!active) return;
+        console.error('Failed loading media from Supabase:', err);
+        setLoading(false);
+        showFeedback(err instanceof Error ? err.message : 'Gagal memuat media dari Supabase.');
       });
-      setItems(loaded);
-      onMediaCountChange?.(loaded.length);
-      setLoading(false);
-    });
 
     return () => {
       active = false;
-      loadedUrls.forEach((u) => URL.revokeObjectURL(u));
     };
-  }, [onMediaCountChange]);
+  }, []);
+
+  useEffect(() => {
+    if (!loading) {
+      onMediaCountChange?.(items.length);
+    }
+  }, [items.length, loading, onMediaCountChange]);
 
   const kindScopedItems = useMemo(() => {
     return items.filter((item) => kindFilter === 'all' || item.kind === kindFilter);
@@ -236,32 +237,22 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     setIsSaving(true);
     try {
       const created: MediaItem[] = [];
-      let allSavedToDb = true;
       for (const file of pendingFiles) {
-        const result = await saveMediaFile(
+        const savedItem = await saveMediaFile(
           file,
           pendingFiles.length === 1 ? uploadTitle : undefined,
           uploadCategory
         );
-        created.push(result.item);
-        if (!result.savedToDatabase) allSavedToDb = false;
+        created.push(savedItem);
       }
-      setItems((prev) => {
-        const next = [...created, ...prev];
-        onMediaCountChange?.(next.length);
-        return next;
-      });
+      setItems((prev) => [...created, ...prev]);
       setShowUploadModal(false);
       setPendingFiles([]);
       setUploadTitle('');
-      showFeedback(
-        allSavedToDb
-          ? `${created.length} media tersimpan ke database Supabase.`
-          : `${created.length} media tersimpan lokal. Jalankan Skrip SQL agar sinkron ke database.`
-      );
+      showFeedback(`${created.length} media berhasil tersimpan di Supabase.`);
     } catch (err) {
       console.error('Failed saving media:', err);
-      const message = err instanceof Error ? err.message : 'Gagal menyimpan media.';
+      const message = err instanceof Error ? err.message : 'Gagal menyimpan media ke Supabase.';
       showFeedback(message);
     } finally {
       setIsSaving(false);
@@ -321,31 +312,18 @@ export const MediaHub: React.FC<MediaHubProps> = ({
 
   const handleDelete = async (item: MediaItem, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    await deleteMediaItem(item);
-    if (item.source === 'local' && item.url.startsWith('blob:')) {
-      URL.revokeObjectURL(item.url);
+    try {
+      await deleteMediaItem(item);
+      setItems((prev) => prev.filter((it) => it.id !== item.id));
+      if (activeItem?.id === item.id) {
+        setActiveIndex(null);
+        setZoom(1);
+      }
+      showFeedback(`"${item.title}" dihapus dari Supabase.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal menghapus media.';
+      showFeedback(msg);
     }
-    setItems((prev) => {
-      const next = prev.filter((it) => it.id !== item.id);
-      onMediaCountChange?.(next.length);
-      return next;
-    });
-    if (activeItem?.id === item.id) {
-      setActiveIndex(null);
-      setZoom(1);
-    }
-    showFeedback(`"${item.title}" dihapus dari Media.`);
-  };
-
-  const handleRestoreSample = () => {
-    const sample = restoreSampleMediaItem();
-    setItems((prev) => {
-      if (prev.some((p) => p.id === sample.id)) return prev;
-      const next = [...prev, sample];
-      onMediaCountChange?.(next.length);
-      return next;
-    });
-    showFeedback('Brosur sampel dipulihkan.');
   };
 
   const handleDownload = async (item: MediaItem, e?: React.MouseEvent) => {
@@ -565,15 +543,6 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                 <Upload className="w-4 h-4" />
                 <span>Upload Media</span>
               </button>
-              {items.length === 0 && (
-                <button
-                  type="button"
-                  onClick={handleRestoreSample}
-                  className="px-4 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold text-xs cursor-pointer"
-                >
-                  Tampilkan Brosur Sampel
-                </button>
-              )}
             </div>
           </div>
         ) : (

@@ -9,7 +9,7 @@ interface SupabaseSqlModalProps {
 export const SUPABASE_SQL_SCRIPT = `-- =====================================================================
 -- OXYKAL TABLET: SKRIP SQL SUPABASE (MEDIA UPLOAD + LOCKSCREEN ACCESS)
 -- Jalankan skrip ini di Supabase Dashboard -> SQL Editor:
--- https://supabase.com/dashboard/project/xlaanrhjojnijmqfjsir/sql
+-- https://supabase.com/dashboard/project/sveuwbopjslurqrjwywj/sql
 -- =====================================================================
 
 -- =====================================================================
@@ -50,6 +50,11 @@ DROP POLICY IF EXISTS "Allow upload media-promo" ON storage.objects;
 CREATE POLICY "Allow upload media-promo" ON storage.objects
   FOR INSERT
   WITH CHECK (bucket_id = 'media-promo');
+
+DROP POLICY IF EXISTS "Allow update media-promo" ON storage.objects;
+CREATE POLICY "Allow update media-promo" ON storage.objects
+  FOR UPDATE
+  USING (bucket_id = 'media-promo');
 
 DROP POLICY IF EXISTS "Allow delete media-promo" ON storage.objects;
 CREATE POLICY "Allow delete media-promo" ON storage.objects
@@ -98,6 +103,9 @@ DROP POLICY IF EXISTS "Allow delete media_items" ON public.media_items;
 CREATE POLICY "Allow delete media_items" ON public.media_items
   FOR DELETE
   USING (true);
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.media_items TO anon, authenticated;
 
 CREATE INDEX IF NOT EXISTS idx_media_items_created_at
   ON public.media_items (created_at DESC);

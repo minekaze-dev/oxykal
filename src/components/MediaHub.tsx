@@ -72,6 +72,8 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   // Toast feedback
   const [feedback, setFeedback] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadTitleInputRef = useRef<HTMLInputElement | null>(null);
+  const lightboxBackdropDownRef = useRef<boolean>(false);
 
   // Inline rename state
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -148,6 +150,34 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeIndex, filteredItems.length, editingId]);
+
+  // Reliably focus upload title input after OS file dialog returns focus to window
+  useEffect(() => {
+    if (!showUploadModal || pendingFiles.length !== 1) return;
+
+    const focusInput = () => {
+      const input = uploadTitleInputRef.current;
+      if (input && document.activeElement !== input) {
+        input.focus();
+      }
+    };
+
+    const timer = window.setTimeout(focusInput, 120);
+    const onWindowFocus = () => {
+      window.setTimeout(focusInput, 30);
+    };
+    window.addEventListener('focus', onWindowFocus, { once: true });
+
+    const cleanupFocusListener = window.setTimeout(() => {
+      window.removeEventListener('focus', onWindowFocus);
+    }, 500);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(cleanupFocusListener);
+      window.removeEventListener('focus', onWindowFocus);
+    };
+  }, [showUploadModal, pendingFiles.length]);
 
   const counts = useMemo(() => {
     return {
@@ -368,7 +398,10 @@ export const MediaHub: React.FC<MediaHubProps> = ({
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              fileInputRef.current?.click();
+            }}
             className="min-h-[40px] px-3.5 sm:px-4 rounded-xl bg-orange-500 hover:bg-orange-400 active:scale-95 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition-all cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-4 h-4 shrink-0" />
@@ -446,7 +479,10 @@ export const MediaHub: React.FC<MediaHubProps> = ({
             <div className="flex items-center gap-2 mt-1">
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  fileInputRef.current?.click();
+                }}
                 className="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
               >
                 <Upload className="w-4 h-4" />
@@ -620,10 +656,16 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       {/* UPLOAD MODAL */}
       {showUploadModal && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Simpan ke Media Promo"
           className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => !isSaving && setShowUploadModal(false)}
         >
-          <div
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!isSaving) handleConfirmUpload();
+            }}
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-2xl space-y-4"
           >
@@ -633,8 +675,9 @@ export const MediaHub: React.FC<MediaHubProps> = ({
               </h2>
               <button
                 type="button"
+                disabled={isSaving}
                 onClick={() => setShowUploadModal(false)}
-                className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer"
+                className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer disabled:opacity-50"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -665,11 +708,17 @@ export const MediaHub: React.FC<MediaHubProps> = ({
 
             {pendingFiles.length === 1 && (
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <label
+                  htmlFor="upload-media-title"
+                  className="block text-xs font-semibold text-slate-600 dark:text-slate-300"
+                >
                   Judul Media
                 </label>
                 <input
+                  ref={uploadTitleInputRef}
+                  id="upload-media-title"
                   type="text"
+                  maxLength={200}
                   value={uploadTitle}
                   onChange={(e) => setUploadTitle(e.target.value)}
                   placeholder="Contoh: Brosur Promo Desember"
@@ -710,15 +759,14 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                 Batal
               </button>
               <button
-                type="button"
+                type="submit"
                 disabled={isSaving}
-                onClick={handleConfirmUpload}
                 className="flex-1 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 text-xs font-bold cursor-pointer disabled:opacity-50"
               >
                 {isSaving ? 'Menyimpan...' : `Simpan (${pendingFiles.length})`}
               </button>
             </div>
-          </div>
+          </form>
         </div>
       )}
 
@@ -728,9 +776,19 @@ export const MediaHub: React.FC<MediaHubProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label={activeItem.title}
-          onClick={() => {
-            setActiveIndex(null);
-            setZoom(1);
+          onPointerDown={(e) => {
+            lightboxBackdropDownRef.current = e.target === e.currentTarget;
+          }}
+          onClick={(e) => {
+            if (
+              editingId === null &&
+              lightboxBackdropDownRef.current &&
+              e.target === e.currentTarget
+            ) {
+              setActiveIndex(null);
+              setZoom(1);
+            }
+            lightboxBackdropDownRef.current = false;
           }}
           className="fixed inset-0 z-50 bg-slate-950/92 backdrop-blur-md flex flex-col p-3 sm:p-6 animate-in fade-in duration-150"
         >

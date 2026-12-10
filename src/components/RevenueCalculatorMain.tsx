@@ -35,9 +35,12 @@ import { getCurrentTier, getTierProgress } from '../helpers/tierCalculator';
 import { formatRupiah } from '../helpers/currency';
 import { loadAllMediaItems } from '../helpers/mediaStorage';
 import { TabletHomeScreen } from './TabletHomeScreen';
-import { TabletLockScreen } from './TabletLockScreen';
+import {
+  TabletLockScreen,
+  hasRememberedDeviceAccess,
+  clearRememberedDeviceAccess,
+} from './TabletLockScreen';
 import { MediaHub } from './MediaHub';
-import { SupabaseSqlModal } from './SupabaseSqlModal';
 
 export interface SelectedItem {
   id: string;
@@ -62,9 +65,8 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
   darkMode,
   onToggleDarkMode,
 }) => {
-  // Lock screen state (starts locked on initial load)
-  const [isUnlocked, setIsUnlocked] = useState<boolean>(false);
-  const [showSqlModal, setShowSqlModal] = useState<boolean>(false);
+  // Lock screen state (auto-unlocked if user chose to remember on this browser)
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(() => hasRememberedDeviceAccess());
 
   // Navigation View Mode: 'home' (Tablet Home Screen) | 'calculator' | 'media'
   const [viewMode, setViewMode] = useState<'home' | 'calculator' | 'media'>('home');
@@ -649,7 +651,6 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
                 setIsUnlocked(true);
                 setViewMode('home');
               }}
-              onOpenSqlModal={() => setShowSqlModal(true)}
             />
           </div>
         )}
@@ -661,6 +662,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
             onOpenCalculator={() => setViewMode('calculator')}
             onOpenMedia={() => setViewMode('media')}
             onLock={() => {
+              clearRememberedDeviceAccess();
               setViewMode('home');
               setIsUnlocked(false);
             }}
@@ -1386,11 +1388,6 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
           </div>
         </div>
       )}
-
-      <SupabaseSqlModal
-        isOpen={showSqlModal}
-        onClose={() => setShowSqlModal(false)}
-      />
     </div>
   );
 };

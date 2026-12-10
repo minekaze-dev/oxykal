@@ -13,14 +13,33 @@ import {
   ArrowRight,
   AlertCircle,
   Loader2,
-  Database,
 } from 'lucide-react';
 import tabletWallpaper from '../assets/images/tablet_home_wallpaper_1796777752319.jpg';
 import { supabase } from '../lib/supabase';
 
 interface TabletLockScreenProps {
   onUnlock: () => void;
-  onOpenSqlModal: () => void;
+}
+
+export const REMEMBER_ACCESS_KEY = 'oxykal_remember_device_access';
+
+export function hasRememberedDeviceAccess(): boolean {
+  try {
+    const raw = localStorage.getItem(REMEMBER_ACCESS_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    return Boolean(parsed && parsed.remember === true);
+  } catch {
+    return false;
+  }
+}
+
+export function clearRememberedDeviceAccess(): void {
+  try {
+    localStorage.removeItem(REMEMBER_ACCESS_KEY);
+  } catch {
+    // ignore storage errors
+  }
 }
 
 const DEFAULT_ACCESS_DIGEST =
@@ -110,7 +129,6 @@ async function sha256Hex(value: string): Promise<string> {
 
 export const TabletLockScreen: React.FC<TabletLockScreenProps> = ({
   onUnlock,
-  onOpenSqlModal,
 }) => {
   const [isCurtainOpen, setIsCurtainOpen] = useState<boolean>(false);
   const [userId, setUserId] = useState<string>('');
@@ -183,7 +201,20 @@ export const TabletLockScreen: React.FC<TabletLockScreenProps> = ({
     }
   };
 
-  const triggerUnlock = () => {
+  const triggerUnlock = (matchedUser: string) => {
+    try {
+      localStorage.setItem(
+        REMEMBER_ACCESS_KEY,
+        JSON.stringify({
+          remember: true,
+          userId: matchedUser,
+          savedAt: new Date().toISOString(),
+        })
+      );
+    } catch {
+      // ignore storage errors
+    }
+
     setErrorMsg('');
     setIsUnlocking(true);
     setTimeout(() => {
@@ -209,7 +240,7 @@ export const TabletLockScreen: React.FC<TabletLockScreenProps> = ({
 
       // 1. Cocokkan langsung dengan kredensial aktif (berfungsi langsung meski SQL belum dijalankan ulang)
       if (inputDigest === DEFAULT_ACCESS_DIGEST) {
-        triggerUnlock();
+        triggerUnlock(cleanUser);
         return;
       }
 
@@ -228,7 +259,7 @@ export const TabletLockScreen: React.FC<TabletLockScreenProps> = ({
         .maybeSingle();
 
       if (!queryError && matchedRow) {
-        triggerUnlock();
+        triggerUnlock(cleanUser);
       } else {
         setErrorMsg('User ID atau password salah. Silakan coba lagi.');
       }
@@ -292,22 +323,11 @@ export const TabletLockScreen: React.FC<TabletLockScreenProps> = ({
             <span>Layar Kunci</span>
           </button>
 
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={onOpenSqlModal}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/12 hover:bg-white/22 text-white/90 text-[11px] font-semibold transition-colors cursor-pointer"
-              title="Salin Skrip SQL Supabase"
-            >
-              <Database className="w-3.5 h-3.5 text-emerald-300" />
-              <span>Skrip SQL</span>
-            </button>
-            <div className="hidden xs:flex items-center gap-1.5 text-white/85">
-              <Signal className="w-3.5 h-3.5" />
-              <Wifi className="w-3.5 h-3.5" />
-              <span className="text-[11px] tabular-nums font-bold">100%</span>
-              <BatteryFull className="w-4 h-4 text-emerald-300" />
-            </div>
+          <div className="flex items-center gap-2 text-white/85">
+            <Signal className="w-3.5 h-3.5" />
+            <Wifi className="w-3.5 h-3.5" />
+            <span className="text-[11px] tabular-nums font-bold">100%</span>
+            <BatteryFull className="w-4 h-4 text-emerald-300" />
           </div>
         </div>
 

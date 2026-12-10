@@ -121,7 +121,32 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [isChecking, setIsChecking] = useState<boolean>(false);
+  const [shouldRender, setShouldRender] = useState<boolean>(isOpen);
+  const [isVisible, setIsVisible] = useState<boolean>(false);
   const userInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setShouldRender(true);
+      let raf1 = 0;
+      let raf2 = 0;
+      raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => {
+          setIsVisible(true);
+        });
+      });
+      return () => {
+        window.cancelAnimationFrame(raf1);
+        window.cancelAnimationFrame(raf2);
+      };
+    }
+
+    setIsVisible(false);
+    const closeTimer = window.setTimeout(() => {
+      setShouldRender(false);
+    }, 280);
+    return () => window.clearTimeout(closeTimer);
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -131,7 +156,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
     if (!isAdmin) {
       const timer = window.setTimeout(() => {
         userInputRef.current?.focus();
-      }, 80);
+      }, 220);
       return () => window.clearTimeout(timer);
     }
   }, [isOpen, isAdmin]);
@@ -147,7 +172,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, isChecking, onClose]);
 
-  if (!isOpen) return null;
+  if (!shouldRender) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -206,11 +231,17 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
       onClick={() => {
         if (!isChecking) onClose();
       }}
-      className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+      className={`absolute inset-0 z-50 rounded-none sm:rounded-[1.2rem] bg-slate-950/60 backdrop-blur-md flex items-center justify-center p-4 overflow-hidden transition-opacity duration-300 ease-out ${
+        isVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
+      }`}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-2xl text-slate-900 dark:text-white"
+        className={`w-full max-w-sm rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200/90 dark:border-slate-700/80 p-5 shadow-2xl text-slate-900 dark:text-white origin-top-left will-change-transform transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isVisible
+            ? 'opacity-100 translate-x-0 translate-y-0 scale-100 rotate-0'
+            : 'opacity-0 -translate-x-28 -translate-y-24 scale-[0.28] -rotate-2'
+        }`}
       >
         <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2.5 min-w-0">

@@ -161,8 +161,8 @@ export const TabletWeatherWidget: React.FC<TabletWeatherWidgetProps> = ({ embedd
     <div
       className={
         embedded
-          ? 'p-3.5 min-[390px]:p-4 sm:p-5 text-white flex flex-col justify-between gap-2.5 min-[390px]:gap-3 h-full'
-          : 'rounded-2xl min-[390px]:rounded-3xl bg-slate-900/55 dark:bg-slate-950/60 backdrop-blur-xl border border-white/20 p-3.5 min-[390px]:p-4 sm:p-5 text-white shadow-xl flex flex-col justify-between gap-2.5 min-[390px]:gap-3'
+          ? 'p-3 min-[390px]:p-3.5 sm:p-5 text-white flex flex-col justify-between gap-2 sm:gap-3 h-full'
+          : 'rounded-2xl min-[390px]:rounded-3xl bg-slate-900/55 dark:bg-slate-950/60 backdrop-blur-xl border border-white/20 p-3 min-[390px]:p-3.5 sm:p-5 text-white shadow-xl flex flex-col justify-between gap-2 sm:gap-3'
       }
     >
       {/* Top row: City selector + Current Temp */}
@@ -193,7 +193,7 @@ export const TabletWeatherWidget: React.FC<TabletWeatherWidgetProps> = ({ embedd
             </button>
           </div>
 
-          <div className="flex items-baseline gap-2 min-[390px]:gap-2.5 mt-1">
+          <div className="flex items-baseline gap-2 min-[390px]:gap-2.5 mt-0.5 sm:mt-1">
             <span className="text-3xl min-[390px]:text-4xl sm:text-5xl font-bold tracking-tight tabular-nums leading-none shrink-0">
               {weather.temp}°
             </span>
@@ -208,8 +208,8 @@ export const TabletWeatherWidget: React.FC<TabletWeatherWidgetProps> = ({ embedd
           </div>
         </div>
 
-        <div className="flex flex-col items-end gap-1 min-[390px]:gap-1.5 shrink-0">
-          <WeatherGlyph code={weather.code} className="w-9 h-9 min-[390px]:w-10 min-[390px]:h-10 sm:w-12 sm:h-12 drop-shadow-md" />
+        <div className="flex flex-col items-end gap-1 sm:gap-1.5 shrink-0">
+          <WeatherGlyph code={weather.code} className="w-8 h-8 min-[390px]:w-10 min-[390px]:h-10 sm:w-12 sm:h-12 drop-shadow-md" />
           <div className="flex items-center gap-1.5 min-[390px]:gap-2.5 text-[10px] min-[390px]:text-[11px] text-white/80 tabular-nums whitespace-nowrap">
             <span className="inline-flex items-center gap-0.5 min-[390px]:gap-1" title="Kelembapan">
               <Droplets className="w-3 h-3 text-sky-300 shrink-0" />
@@ -224,16 +224,16 @@ export const TabletWeatherWidget: React.FC<TabletWeatherWidgetProps> = ({ embedd
       </div>
 
       {/* Bottom row: Hourly mini forecast */}
-      <div className="grid grid-cols-4 gap-1.5 min-[390px]:gap-2 pt-2.5 border-t border-white/15">
+      <div className="grid grid-cols-4 gap-1.5 min-[390px]:gap-2 pt-2 sm:pt-2.5 border-t border-white/15">
         {weather.hourly.map((slot) => (
           <div
             key={slot.time}
-            className="flex flex-col items-center justify-center py-1.5 px-1 rounded-xl bg-white/8 min-w-0"
+            className="flex flex-col items-center justify-center py-1 sm:py-1.5 px-1 rounded-xl bg-white/8 min-w-0"
           >
             <span className="text-[10px] sm:text-[11px] text-white/75 tabular-nums whitespace-nowrap">
               {slot.time}
             </span>
-            <WeatherGlyph code={slot.code} className="w-4 h-4 sm:w-5 sm:h-5 my-1" />
+            <WeatherGlyph code={slot.code} className="w-3.5 h-3.5 sm:w-5 sm:h-5 my-0.5 sm:my-1" />
             <span className="text-xs sm:text-sm font-semibold tabular-nums">{slot.temp}°</span>
           </div>
         ))}

@@ -640,23 +640,23 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
     <div
       className={`${
         viewMode !== 'calculator'
-          ? 'h-[100dvh] max-h-[100dvh] overflow-hidden'
+          ? 'h-[100dvh] max-h-[100dvh] overflow-hidden overscroll-none'
           : 'min-h-[100dvh] lg:h-[100dvh] lg:max-h-[100dvh] overflow-y-auto lg:overflow-hidden'
-      } flex flex-col items-center justify-between bg-slate-100 dark:bg-[#020617] sm:bg-slate-200 sm:dark:bg-[#020617] text-slate-900 dark:text-slate-100 font-sans p-0 sm:p-3 lg:py-6 lg:px-6`}
+      } flex flex-col items-center justify-between bg-slate-100 dark:bg-[#020617] sm:bg-slate-200 sm:dark:bg-[#020617] text-slate-900 dark:text-slate-100 font-sans p-0 sm:p-3 lg:py-5 lg:px-5`}
     >
-      {/* ALL-IN-ONE CALCULATOR CHASSIS WRAPPER */}
-      <div className="relative w-full max-w-7xl flex-1 min-h-0 flex flex-col">
-        {/* AYPED HARDWARE BRAND LOGO EMBEDDED ON TOP TABLET BEZEL (DESKTOP/TABLET ONLY) */}
-        <div className="hidden sm:flex absolute top-[3px] left-1/2 -translate-x-1/2 z-30 pointer-events-none items-center gap-2 select-none px-3.5 py-0.5 rounded-full bg-slate-300/90 dark:bg-slate-900/90 border border-slate-400 dark:border-slate-600 shadow-sm ring-1 ring-black/10 dark:ring-white/20">
-          <div className="w-1.5 h-1.5 rounded-full bg-blue-600 dark:bg-cyan-400 animate-pulse"></div>
-          <span className="font-black tracking-[0.3em] text-[11px] text-slate-900 dark:text-white font-mono uppercase drop-shadow-sm">
+      {/* ALL-IN-ONE TABLET CHASSIS: SLIM METALLIC SILVER/GRAY OUTER BODY AROUND THIN BLACK BEZEL */}
+      <div className="relative w-full max-w-7xl flex-1 min-h-0 flex flex-col sm:p-[4px] lg:p-[5px] sm:rounded-[2rem] sm:bg-gradient-to-b sm:from-slate-300 sm:via-zinc-200 sm:to-slate-400 sm:dark:from-zinc-400 sm:dark:via-zinc-500 sm:dark:to-zinc-700 sm:ring-1 sm:ring-slate-400/90 sm:dark:ring-zinc-400/50 sm:shadow-[0_24px_60px_rgba(0,0,0,0.32)] sm:dark:shadow-[0_24px_64px_rgba(0,0,0,0.65)]">
+        {/* AYPED HARDWARE BRAND LOGO EMBEDDED ON THIN TOP BLACK BEZEL (DESKTOP/TABLET ONLY) */}
+        <div className="hidden sm:flex absolute top-[3px] left-1/2 -translate-x-1/2 z-30 pointer-events-none items-center gap-1.5 select-none px-2.5 py-[1px] rounded-full bg-[#09090b] border border-zinc-700/80 shadow-sm">
+          <div className="w-1 h-1 rounded-full bg-cyan-400 animate-pulse"></div>
+          <span className="font-black tracking-[0.28em] text-[9px] text-zinc-200 font-mono uppercase">
             AYPED
           </span>
-          <div className="w-1.5 h-1.5 rounded-full bg-slate-500 dark:bg-slate-400"></div>
+          <div className="w-1 h-1 rounded-full bg-zinc-500"></div>
         </div>
 
-        {/* MAIN CONTAINER: NORMAL WEB ON MOBILE, ROUNDED TABLET BEZEL WITH ROUNDED INNER SCREEN ON SM/LG */}
-        <main className={`flex-1 min-h-0 w-full rounded-none sm:rounded-[3rem] p-0 sm:p-4 lg:p-5 flex flex-col gap-2 lg:gap-3 relative transition-all duration-300 bg-slate-100 dark:bg-slate-950 sm:bg-slate-200 sm:dark:bg-slate-950 border-0 sm:border-[20px] border-slate-300 dark:border-slate-800/95 sm:shadow-[0_25px_60px_rgba(0,0,0,0.15)] sm:dark:shadow-[0_25px_60px_rgba(0,0,0,0.5)] ring-0 sm:ring-1 sm:ring-slate-400/70 sm:dark:ring-slate-700/70 ${viewMode !== 'calculator' ? 'overflow-hidden' : 'overflow-y-auto lg:overflow-hidden'}`}>
+        {/* MAIN CONTAINER: FULL-SCREEN ON MOBILE, SLIM MATTE BLACK BEZEL INSIDE SILVER BODY ON SM/LG */}
+        <main className="flex-1 min-h-0 w-full rounded-none sm:rounded-[1.72rem] p-0 flex flex-col relative overflow-hidden transition-all duration-300 bg-slate-100 dark:bg-slate-950 sm:bg-[#09090b] sm:dark:bg-[#09090b] border-0 sm:border-[8px] lg:border-[10px] sm:border-[#09090b] sm:dark:border-[#09090b] ring-0 sm:ring-1 sm:ring-black/70">
 
         <AdminLoginModal
           isOpen={showAdminModal}
@@ -697,7 +697,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
           />
         ) : (
           /* MAIN CALCULATOR WORKSPACE */
-          <>
+          <div className="flex-1 min-h-0 w-full flex flex-col gap-2 lg:gap-3 rounded-none sm:rounded-[1.2rem] p-0 sm:p-2.5 lg:p-3 bg-slate-100 dark:bg-slate-950 overflow-y-auto lg:overflow-hidden">
             {/* MESIN KASIR DIGITAL DISPLAY SCREEN */}
             <div className="shrink-0 bg-pos-screen border-b sm:border-3 border-slate-200 dark:border-slate-900 rounded-none sm:rounded-xl p-2 sm:p-3 shadow-none sm:shadow-xl relative overflow-hidden space-y-2">
               {/* Top Integrated Bar: Clean Logo + Target SA + Share + Home + Theme Toggle */}
@@ -1329,7 +1329,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
                 </div>
               </div>
             </div>
-          </>
+          </div>
         )}
       </main>
       </div>

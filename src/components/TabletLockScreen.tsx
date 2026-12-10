@@ -138,7 +138,7 @@ export const TabletLockScreen: React.FC<TabletLockScreenProps> = ({
   const [isChecking, setIsChecking] = useState<boolean>(false);
   const [isUnlocking, setIsUnlocking] = useState<boolean>(false);
   const [now, setNow] = useState<Date>(() => new Date());
-  const [wallpaperSrc, setWallpaperSrc] = useState<string>('https://i.imgur.com/VEzOJ9q.jpg');
+  const [wallpaperSrc, setWallpaperSrc] = useState<string>('https://i.imgur.com/CHgq3fH.jpg');
 
   const dragStartYRef = useRef<number | null>(null);
   const userInputRef = useRef<HTMLInputElement | null>(null);

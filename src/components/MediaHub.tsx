@@ -394,7 +394,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
         if (e.currentTarget === e.target) setIsDragging(false);
       }}
       onDrop={handleDrop}
-      className="flex-1 min-h-0 w-full flex flex-col rounded-none sm:rounded-[1.75rem] overflow-hidden isolate bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 relative"
+      className="flex-1 min-h-0 w-full flex flex-col rounded-none sm:rounded-[1.2rem] overflow-hidden isolate bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 relative"
     >
       {/* Drag overlay (Admin only) */}
       {isAdmin && isDragging && (

@@ -35,11 +35,7 @@ import { getCurrentTier, getTierProgress } from '../helpers/tierCalculator';
 import { formatRupiah } from '../helpers/currency';
 import { loadAllMediaItems } from '../helpers/mediaStorage';
 import { TabletHomeScreen } from './TabletHomeScreen';
-import {
-  TabletLockScreen,
-  hasRememberedDeviceAccess,
-  clearRememberedDeviceAccess,
-} from './TabletLockScreen';
+import { AdminLoginModal } from './AdminLoginModal';
 import { MediaHub } from './MediaHub';
 
 export interface SelectedItem {
@@ -65,8 +61,19 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
   darkMode,
   onToggleDarkMode,
 }) => {
-  // Lock screen state (auto-unlocked if user chose to remember on this browser)
-  const [isUnlocked, setIsUnlocked] = useState<boolean>(() => hasRememberedDeviceAccess());
+  // Admin mode state (kept in React memory; guests start directly on Home Screen)
+  const [isAdmin, setIsAdmin] = useState<boolean>(false);
+  const [adminUser, setAdminUser] = useState<string | null>(null);
+  const [showAdminModal, setShowAdminModal] = useState<boolean>(false);
+
+  // Clean up any legacy browser lockscreen flag
+  useEffect(() => {
+    try {
+      localStorage.removeItem('oxykal_remember_device_access');
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   // Navigation View Mode: 'home' (Tablet Home Screen) | 'calculator' | 'media'
   const [viewMode, setViewMode] = useState<'home' | 'calculator' | 'media'>('home');
@@ -630,7 +637,13 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
   };
 
   return (
-    <div className="min-h-screen lg:h-screen lg:max-h-screen overflow-y-auto lg:overflow-hidden flex flex-col items-center justify-between bg-slate-100 dark:bg-[#020617] sm:bg-slate-200 sm:dark:bg-[#020617] text-slate-900 dark:text-slate-100 font-sans p-0 sm:p-3 lg:py-6 lg:px-6">
+    <div
+      className={`${
+        viewMode !== 'calculator'
+          ? 'h-[100dvh] max-h-[100dvh] overflow-hidden'
+          : 'min-h-[100dvh] lg:h-[100dvh] lg:max-h-[100dvh] overflow-y-auto lg:overflow-hidden'
+      } flex flex-col items-center justify-between bg-slate-100 dark:bg-[#020617] sm:bg-slate-200 sm:dark:bg-[#020617] text-slate-900 dark:text-slate-100 font-sans p-0 sm:p-3 lg:py-6 lg:px-6`}
+    >
       {/* ALL-IN-ONE CALCULATOR CHASSIS WRAPPER */}
       <div className="relative w-full max-w-7xl flex-1 min-h-0 flex flex-col">
         {/* AYPED HARDWARE BRAND LOGO EMBEDDED ON TOP TABLET BEZEL (DESKTOP/TABLET ONLY) */}
@@ -643,18 +656,23 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
         </div>
 
         {/* MAIN CONTAINER: NORMAL WEB ON MOBILE, ROUNDED TABLET BEZEL WITH ROUNDED INNER SCREEN ON SM/LG */}
-        <main className={`flex-1 min-h-0 w-full rounded-none sm:rounded-[3rem] p-0 sm:p-4 lg:p-5 flex flex-col gap-2 lg:gap-3 relative transition-all duration-300 bg-slate-100 dark:bg-slate-950 sm:bg-slate-200 sm:dark:bg-slate-950 border-0 sm:border-[20px] border-slate-300 dark:border-slate-800/95 sm:shadow-[0_25px_60px_rgba(0,0,0,0.15)] sm:dark:shadow-[0_25px_60px_rgba(0,0,0,0.5)] ring-0 sm:ring-1 sm:ring-slate-400/70 sm:dark:ring-slate-700/70 ${!isUnlocked || viewMode !== 'calculator' ? 'overflow-hidden' : 'overflow-y-auto lg:overflow-hidden'}`}>
+        <main className={`flex-1 min-h-0 w-full rounded-none sm:rounded-[3rem] p-0 sm:p-4 lg:p-5 flex flex-col gap-2 lg:gap-3 relative transition-all duration-300 bg-slate-100 dark:bg-slate-950 sm:bg-slate-200 sm:dark:bg-slate-950 border-0 sm:border-[20px] border-slate-300 dark:border-slate-800/95 sm:shadow-[0_25px_60px_rgba(0,0,0,0.15)] sm:dark:shadow-[0_25px_60px_rgba(0,0,0,0.5)] ring-0 sm:ring-1 sm:ring-slate-400/70 sm:dark:ring-slate-700/70 ${viewMode !== 'calculator' ? 'overflow-hidden' : 'overflow-y-auto lg:overflow-hidden'}`}>
 
-        {!isUnlocked && (
-          <div className="absolute inset-0 sm:inset-4 lg:inset-5 z-40 overflow-hidden rounded-none sm:rounded-[1.75rem]">
-            <TabletLockScreen
-              onUnlock={() => {
-                setIsUnlocked(true);
-                setViewMode('home');
-              }}
-            />
-          </div>
-        )}
+        <AdminLoginModal
+          isOpen={showAdminModal}
+          isAdmin={isAdmin}
+          adminUser={adminUser}
+          onClose={() => setShowAdminModal(false)}
+          onLoginSuccess={(matchedUser) => {
+            setIsAdmin(true);
+            setAdminUser(matchedUser);
+            setShowAdminModal(false);
+          }}
+          onLogout={() => {
+            setIsAdmin(false);
+            setAdminUser(null);
+          }}
+        />
 
         {viewMode === 'home' ? (
           <TabletHomeScreen
@@ -662,11 +680,8 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
             onToggleDarkMode={onToggleDarkMode}
             onOpenCalculator={() => setViewMode('calculator')}
             onOpenMedia={() => setViewMode('media')}
-            onLock={() => {
-              clearRememberedDeviceAccess();
-              setViewMode('home');
-              setIsUnlocked(false);
-            }}
+            isAdmin={isAdmin}
+            onAdminClick={() => setShowAdminModal(true)}
             savedItemCount={selectedItems.length}
             targetSa={targetSa}
             mediaCount={mediaCount}
@@ -677,6 +692,8 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
             onToggleDarkMode={onToggleDarkMode}
             onGoHome={() => setViewMode('home')}
             onMediaCountChange={setMediaCount}
+            isAdmin={isAdmin}
+            onAdminClick={() => setShowAdminModal(true)}
           />
         ) : (
           /* MAIN CALCULATOR WORKSPACE */
@@ -1319,7 +1336,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
 
       {/* BOTTOM FOOTER COPYRIGHT */}
       <footer className="shrink-0 py-1 lg:pt-2 lg:pb-1.5 text-center font-mono font-bold text-[11px] text-slate-500 dark:text-slate-400 tracking-wider uppercase">
-        OxyKal by E61 - 2026
+        OXYPAD by E61
       </footer>
 
       {/* PRINT & EXPORT MODAL */}

@@ -161,12 +161,12 @@ export const TabletWeatherWidget: React.FC<TabletWeatherWidgetProps> = ({ embedd
     <div
       className={
         embedded
-          ? 'p-4 sm:p-5 text-white flex flex-col justify-between gap-3 h-full'
-          : 'rounded-3xl bg-slate-900/55 dark:bg-slate-950/60 backdrop-blur-xl border border-white/20 p-4 sm:p-5 text-white shadow-xl flex flex-col justify-between gap-3'
+          ? 'p-3.5 min-[390px]:p-4 sm:p-5 text-white flex flex-col justify-between gap-2.5 min-[390px]:gap-3 h-full'
+          : 'rounded-2xl min-[390px]:rounded-3xl bg-slate-900/55 dark:bg-slate-950/60 backdrop-blur-xl border border-white/20 p-3.5 min-[390px]:p-4 sm:p-5 text-white shadow-xl flex flex-col justify-between gap-2.5 min-[390px]:gap-3'
       }
     >
       {/* Top row: City selector + Current Temp */}
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-2 min-[390px]:gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
             <MapPin className="w-3.5 h-3.5 text-amber-300 shrink-0" />
@@ -174,7 +174,7 @@ export const TabletWeatherWidget: React.FC<TabletWeatherWidgetProps> = ({ embedd
               aria-label="Pilih kota cuaca"
               value={selectedCity.name}
               onChange={(e) => handleCityChange(e.target.value)}
-              className="bg-transparent text-white font-semibold text-sm sm:text-base tracking-tight focus:outline-none cursor-pointer pr-1"
+              className="bg-transparent text-white font-semibold text-sm sm:text-base tracking-tight focus:outline-none cursor-pointer pr-1 min-w-0 truncate"
             >
               {INDONESIA_CITIES.map((city) => (
                 <option key={city.name} value={city.name} className="bg-slate-900 text-white">
@@ -186,37 +186,37 @@ export const TabletWeatherWidget: React.FC<TabletWeatherWidgetProps> = ({ embedd
               type="button"
               onClick={() => fetchWeather(selectedCity)}
               disabled={loading}
-              className="p-1 rounded-full hover:bg-white/10 text-white/70 hover:text-white transition-colors cursor-pointer"
+              className="p-1 rounded-full hover:bg-white/10 text-white/70 hover:text-white transition-colors cursor-pointer shrink-0"
               title="Perbarui Cuaca"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             </button>
           </div>
 
-          <div className="flex items-baseline gap-2.5 mt-1">
-            <span className="text-4xl sm:text-5xl font-bold tracking-tight tabular-nums leading-none">
+          <div className="flex items-baseline gap-2 min-[390px]:gap-2.5 mt-1">
+            <span className="text-3xl min-[390px]:text-4xl sm:text-5xl font-bold tracking-tight tabular-nums leading-none shrink-0">
               {weather.temp}°
             </span>
-            <div className="flex flex-col text-left">
-              <span className="text-xs sm:text-sm font-semibold text-white/95">
+            <div className="flex flex-col text-left min-w-0">
+              <span className="text-xs sm:text-sm font-semibold text-white/95 truncate">
                 {getWeatherLabel(weather.code)}
               </span>
-              <span className="text-[11px] sm:text-xs text-white/75 tabular-nums">
+              <span className="text-[10px] min-[390px]:text-[11px] sm:text-xs text-white/75 tabular-nums whitespace-nowrap">
                 T: {weather.high}° · R: {weather.low}°
               </span>
             </div>
           </div>
         </div>
 
-        <div className="flex flex-col items-end gap-1.5 shrink-0">
-          <WeatherGlyph code={weather.code} className="w-10 h-10 sm:w-12 sm:h-12 drop-shadow-md" />
-          <div className="flex items-center gap-2.5 text-[11px] text-white/80 tabular-nums">
-            <span className="inline-flex items-center gap-1" title="Kelembapan">
-              <Droplets className="w-3 h-3 text-sky-300" />
+        <div className="flex flex-col items-end gap-1 min-[390px]:gap-1.5 shrink-0">
+          <WeatherGlyph code={weather.code} className="w-9 h-9 min-[390px]:w-10 min-[390px]:h-10 sm:w-12 sm:h-12 drop-shadow-md" />
+          <div className="flex items-center gap-1.5 min-[390px]:gap-2.5 text-[10px] min-[390px]:text-[11px] text-white/80 tabular-nums whitespace-nowrap">
+            <span className="inline-flex items-center gap-0.5 min-[390px]:gap-1" title="Kelembapan">
+              <Droplets className="w-3 h-3 text-sky-300 shrink-0" />
               {weather.humidity}%
             </span>
-            <span className="inline-flex items-center gap-1" title="Kecepatan Angin">
-              <Wind className="w-3 h-3 text-slate-200" />
+            <span className="inline-flex items-center gap-0.5 min-[390px]:gap-1" title="Kecepatan Angin">
+              <Wind className="w-3 h-3 text-slate-200 shrink-0" />
               {weather.wind} km/j
             </span>
           </div>
@@ -224,13 +224,13 @@ export const TabletWeatherWidget: React.FC<TabletWeatherWidgetProps> = ({ embedd
       </div>
 
       {/* Bottom row: Hourly mini forecast */}
-      <div className="grid grid-cols-4 gap-2 pt-2.5 border-t border-white/15">
+      <div className="grid grid-cols-4 gap-1.5 min-[390px]:gap-2 pt-2.5 border-t border-white/15">
         {weather.hourly.map((slot) => (
           <div
             key={slot.time}
-            className="flex flex-col items-center justify-center py-1 rounded-xl bg-white/8"
+            className="flex flex-col items-center justify-center py-1.5 px-1 rounded-xl bg-white/8 min-w-0"
           >
-            <span className="text-[10px] sm:text-[11px] text-white/75 tabular-nums">
+            <span className="text-[10px] sm:text-[11px] text-white/75 tabular-nums whitespace-nowrap">
               {slot.time}
             </span>
             <WeatherGlyph code={slot.code} className="w-4 h-4 sm:w-5 sm:h-5 my-1" />

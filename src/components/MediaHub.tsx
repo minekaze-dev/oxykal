@@ -21,6 +21,8 @@ import {
   FolderOpen,
   Check,
   Pencil,
+  Lock,
+  Unlock,
 } from 'lucide-react';
 import {
   MediaItem,
@@ -41,6 +43,8 @@ interface MediaHubProps {
   onToggleDarkMode: () => void;
   onGoHome: () => void;
   onMediaCountChange?: (count: number) => void;
+  isAdmin: boolean;
+  onAdminClick: () => void;
 }
 
 type KindFilterType = 'all' | MediaKind;
@@ -53,6 +57,8 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   onToggleDarkMode,
   onGoHome,
   onMediaCountChange,
+  isAdmin,
+  onAdminClick,
 }) => {
   const [items, setItems] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -118,14 +124,27 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     }
   }, [items.length, loading, onMediaCountChange]);
 
+  useEffect(() => {
+    if (!isAdmin) {
+      setShowUploadModal(false);
+      setPendingFiles([]);
+      setEditingId(null);
+      setEditingTitle('');
+      setIsDragging(false);
+    }
+  }, [isAdmin]);
+
   const kindScopedItems = useMemo(() => {
     return items.filter((item) => kindFilter === 'all' || item.kind === kindFilter);
   }, [items, kindFilter]);
 
   const filteredItems = useMemo(() => {
     return kindScopedItems.filter((item) => {
-      const cat = normalizeMediaCategory(item.category, item.title);
-      if (categoryFilter !== 'all' && cat !== categoryFilter) return false;
+      const isVideo = item.kind === 'video';
+      const cat = isVideo ? 'Video' : normalizeMediaCategory(item.category, item.title);
+      if (categoryFilter !== 'all') {
+        if (isVideo || cat !== categoryFilter) return false;
+      }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         return (
@@ -202,15 +221,22 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   const categoryCounts = useMemo(() => {
     return {
       all: kindScopedItems.length,
-      Promo: kindScopedItems.filter((i) => normalizeMediaCategory(i.category, i.title) === 'Promo')
-        .length,
+      Promo: kindScopedItems.filter(
+        (i) => i.kind !== 'video' && normalizeMediaCategory(i.category, i.title) === 'Promo'
+      ).length,
       Reguler: kindScopedItems.filter(
-        (i) => normalizeMediaCategory(i.category, i.title) === 'Reguler'
+        (i) => i.kind !== 'video' && normalizeMediaCategory(i.category, i.title) === 'Reguler'
       ).length,
     };
   }, [kindScopedItems]);
 
+  const hasNonVideoPending = useMemo(
+    () => pendingFiles.some((f) => detectMediaKind(f.type, f.name) !== 'video'),
+    [pendingFiles]
+  );
+
   const handleFilesSelected = (fileList: FileList | null) => {
+    if (!isAdmin) return;
     if (!fileList || fileList.length === 0) return;
     const arr = Array.from(fileList);
     setPendingFiles(arr);
@@ -233,6 +259,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   };
 
   const handleConfirmUpload = async () => {
+    if (!isAdmin) return;
     if (pendingFiles.length === 0) return;
     setIsSaving(true);
     try {
@@ -261,6 +288,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
 
   const handleStartRename = (item: MediaItem, e?: React.MouseEvent) => {
     e?.stopPropagation();
+    if (!isAdmin) return;
     setEditingId(item.id);
     setEditingTitle(item.title);
     setEditingCategory(normalizeMediaCategory(item.category, item.title));
@@ -275,13 +303,15 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   const handleSaveRename = async (item: MediaItem, e?: React.MouseEvent | React.FormEvent) => {
     e?.stopPropagation();
     e?.preventDefault();
+    if (!isAdmin) return;
     const trimmed = editingTitle.trim();
     const currentCat = normalizeMediaCategory(item.category, item.title);
     if (!trimmed) {
       showFeedback('Judul media tidak boleh kosong.');
       return;
     }
-    if (trimmed === item.title && editingCategory === currentCat) {
+    const nextCategory = item.kind === 'video' ? currentCat : editingCategory;
+    if (trimmed === item.title && nextCategory === currentCat) {
       setEditingId(null);
       return;
     }
@@ -290,7 +320,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     try {
       const result = await updateMediaMetadata(item, {
         title: trimmed,
-        category: editingCategory,
+        category: nextCategory,
       });
       setItems((prev) =>
         prev.map((it) =>
@@ -312,6 +342,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
 
   const handleDelete = async (item: MediaItem, e?: React.MouseEvent) => {
     e?.stopPropagation();
+    if (!isAdmin) return;
     try {
       await deleteMediaItem(item);
       setItems((prev) => prev.filter((it) => it.id !== item.id));
@@ -335,6 +366,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
+    if (!isAdmin) return;
     handleFilesSelected(e.dataTransfer.files);
   };
 
@@ -353,17 +385,19 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   return (
     <div
       onDragOver={(e) => {
+        if (!isAdmin) return;
         e.preventDefault();
         setIsDragging(true);
       }}
       onDragLeave={(e) => {
+        if (!isAdmin) return;
         if (e.currentTarget === e.target) setIsDragging(false);
       }}
       onDrop={handleDrop}
       className="flex-1 min-h-0 w-full flex flex-col rounded-none sm:rounded-[1.75rem] overflow-hidden isolate bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 relative"
     >
-      {/* Drag overlay */}
-      {isDragging && (
+      {/* Drag overlay (Admin only) */}
+      {isAdmin && isDragging && (
         <div className="absolute inset-0 z-40 bg-blue-600/20 backdrop-blur-xs border-2 border-dashed border-blue-500 rounded-2xl flex flex-col items-center justify-center gap-2 pointer-events-none">
           <Upload className="w-10 h-10 text-blue-600 dark:text-blue-400" />
           <p className="text-base font-bold text-blue-700 dark:text-blue-300">
@@ -372,18 +406,20 @@ export const MediaHub: React.FC<MediaHubProps> = ({
         </div>
       )}
 
-      {/* Hidden multi-file input */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        accept="image/*,video/*,.pdf"
-        onChange={(e) => {
-          handleFilesSelected(e.target.files);
-          e.target.value = '';
-        }}
-        className="hidden"
-      />
+      {/* Hidden multi-file input (Admin only) */}
+      {isAdmin && (
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept="image/*,video/*,.pdf"
+          onChange={(e) => {
+            handleFilesSelected(e.target.files);
+            e.target.value = '';
+          }}
+          className="hidden"
+        />
+      )}
 
       {/* TOP BAR */}
       <header className="shrink-0 flex items-center justify-between gap-3 px-4 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
@@ -405,22 +441,40 @@ export const MediaHub: React.FC<MediaHubProps> = ({
               Media Promo
             </h1>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate hidden xs:block">
-              Simpan brosur promo, gambar, video &amp; dokumen siap kirim
+              {isAdmin
+                ? 'Simpan brosur promo, gambar, video & dokumen siap kirim'
+                : 'Lihat dan unduh brosur promo, gambar, video & dokumen'}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                fileInputRef.current?.click();
+              }}
+              className="min-h-[40px] px-3.5 sm:px-4 rounded-xl bg-orange-500 hover:bg-orange-400 active:scale-95 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition-all cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>Upload Media</span>
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              fileInputRef.current?.click();
-            }}
-            className="min-h-[40px] px-3.5 sm:px-4 rounded-xl bg-orange-500 hover:bg-orange-400 active:scale-95 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition-all cursor-pointer whitespace-nowrap"
+            onClick={onAdminClick}
+            className={`min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+              isAdmin
+                ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25'
+                : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
+            }`}
+            title={isAdmin ? 'Mode Admin Aktif (Klik untuk kelola)' : 'Login Admin'}
+            aria-label={isAdmin ? 'Mode Admin Aktif' : 'Login Admin'}
           >
-            <Plus className="w-4 h-4 shrink-0" />
-            <span>Upload Media</span>
+            {isAdmin ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
           </button>
 
           <button
@@ -437,12 +491,12 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       {/* FILTER & SEARCH BAR */}
       <div className="shrink-0 px-4 py-2.5 bg-white/80 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 space-y-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          {/* Primary segmented tabs: Semua / Gambar & Brosur / Video / Dokumen */}
+          {/* Primary segmented tabs: Semua / Gambar / Video / Dokumen */}
           <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 overflow-x-auto scrollbar-none">
             {(
               [
                 { key: 'all', label: 'Semua', count: kindCounts.all },
-                { key: 'image', label: 'Gambar & Brosur', count: kindCounts.image },
+                { key: 'image', label: 'Gambar', count: kindCounts.image },
                 { key: 'video', label: 'Video', count: kindCounts.video },
                 { key: 'document', label: 'Dokumen', count: kindCounts.document },
               ] as const
@@ -450,7 +504,12 @@ export const MediaHub: React.FC<MediaHubProps> = ({
               <button
                 key={tab.key}
                 type="button"
-                onClick={() => setKindFilter(tab.key)}
+                onClick={() => {
+                  setKindFilter(tab.key);
+                  if (tab.key === 'video') {
+                    setCategoryFilter('all');
+                  }
+                }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   kindFilter === tab.key
                     ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-xs'
@@ -475,43 +534,45 @@ export const MediaHub: React.FC<MediaHubProps> = ({
           </div>
         </div>
 
-        {/* Sub-filter row: Semua / Promo / Reguler inside selected tab */}
-        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none">
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
-            Kategori:
-          </span>
-          <div className="flex items-center gap-1.5">
-            {(
-              [
-                { key: 'all', label: 'Semua', count: categoryCounts.all },
-                { key: 'Promo', label: 'Promo', count: categoryCounts.Promo },
-                { key: 'Reguler', label: 'Reguler', count: categoryCounts.Reguler },
-              ] as const
-            ).map((sub) => {
-              const isActive = categoryFilter === sub.key;
-              const activeStyle =
-                sub.key === 'Promo'
-                  ? 'bg-orange-500 text-slate-950 border-orange-500'
-                  : sub.key === 'Reguler'
-                    ? 'bg-blue-600 text-white border-blue-600'
-                    : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 border-slate-900 dark:border-slate-100';
-              return (
-                <button
-                  key={sub.key}
-                  type="button"
-                  onClick={() => setCategoryFilter(sub.key)}
-                  className={`px-3 py-1 rounded-lg text-[11px] font-bold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                    isActive
-                      ? activeStyle
-                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
-                  }`}
-                >
-                  {sub.label} ({sub.count})
-                </button>
-              );
-            })}
+        {/* Sub-filter row: Semua / Promo / Reguler (hidden on Video tab because videos are uncategorized) */}
+        {kindFilter !== 'video' && (
+          <div className="flex items-center gap-2 overflow-x-auto scrollbar-none">
+            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+              Kategori:
+            </span>
+            <div className="flex items-center gap-1.5">
+              {(
+                [
+                  { key: 'all', label: 'Semua', count: categoryCounts.all },
+                  { key: 'Promo', label: 'Promo', count: categoryCounts.Promo },
+                  { key: 'Reguler', label: 'Reguler', count: categoryCounts.Reguler },
+                ] as const
+              ).map((sub) => {
+                const isActive = categoryFilter === sub.key;
+                const activeStyle =
+                  sub.key === 'Promo'
+                    ? 'bg-orange-500 text-slate-950 border-orange-500'
+                    : sub.key === 'Reguler'
+                      ? 'bg-blue-600 text-white border-blue-600'
+                      : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 border-slate-900 dark:border-slate-100';
+                return (
+                  <button
+                    key={sub.key}
+                    type="button"
+                    onClick={() => setCategoryFilter(sub.key)}
+                    className={`px-3 py-1 rounded-lg text-[11px] font-bold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                      isActive
+                        ? activeStyle
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                    }`}
+                  >
+                    {sub.label} ({sub.count})
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* GALLERY CONTENT */}
@@ -528,22 +589,26 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                 Belum ada media di kategori ini
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm">
-                Upload gambar brosur promo, video pendek, atau file PDF agar selalu siap diunduh dan dibagikan ke pelanggan.
+                {isAdmin
+                  ? 'Upload gambar brosur promo, video pendek, atau file PDF agar selalu siap diunduh dan dibagikan ke pelanggan.'
+                  : 'Belum ada media yang tersedia di kategori ini.'}
               </p>
             </div>
-            <div className="flex items-center gap-2 mt-1">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  fileInputRef.current?.click();
-                }}
-                className="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <Upload className="w-4 h-4" />
-                <span>Upload Media</span>
-              </button>
-            </div>
+            {isAdmin && (
+              <div className="flex items-center gap-2 mt-1">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    fileInputRef.current?.click();
+                  }}
+                  className="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Upload className="w-4 h-4" />
+                  <span>Upload Media</span>
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
@@ -599,7 +664,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                 {/* Details + Actions */}
                 <div className="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
                   <div className="min-w-0">
-                    {editingId === item.id ? (
+                    {isAdmin && editingId === item.id ? (
                       <form
                         onSubmit={(e) => handleSaveRename(item, e)}
                         onClick={(e) => e.stopPropagation()}
@@ -640,22 +705,24 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                             <X className="w-3.5 h-3.5" />
                           </button>
                         </div>
-                        <div className="grid grid-cols-2 gap-1.5">
-                          {MEDIA_CATEGORIES.map((cat) => (
-                            <button
-                              key={cat}
-                              type="button"
-                              onClick={() => setEditingCategory(cat)}
-                              className={`py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                                editingCategory === cat
-                                  ? 'bg-orange-500 text-slate-950 border-orange-500'
-                                  : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                              }`}
-                            >
-                              {cat}
-                            </button>
-                          ))}
-                        </div>
+                        {item.kind !== 'video' && (
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {MEDIA_CATEGORIES.map((cat) => (
+                              <button
+                                key={cat}
+                                type="button"
+                                onClick={() => setEditingCategory(cat)}
+                                className={`py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                                  editingCategory === cat
+                                    ? 'bg-orange-500 text-slate-950 border-orange-500'
+                                    : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                }`}
+                              >
+                                {cat}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </form>
                     ) : (
                       <div className="flex items-start justify-between gap-1.5">
@@ -665,26 +732,34 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                         >
                           {item.title}
                         </h2>
-                        <button
-                          type="button"
-                          onClick={(e) => handleStartRename(item, e)}
-                          className="p-1 -mt-0.5 rounded-lg text-slate-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-950/40 transition-colors cursor-pointer shrink-0"
-                          title="Edit judul & kategori"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleStartRename(item, e)}
+                            className="p-1 -mt-0.5 rounded-lg text-slate-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-950/40 transition-colors cursor-pointer shrink-0"
+                            title={item.kind === 'video' ? 'Edit judul' : 'Edit judul & kategori'}
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     )}
                     <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                      <span
-                        className={`font-semibold ${
-                          normalizeMediaCategory(item.category, item.title) === 'Promo'
-                            ? 'text-orange-600 dark:text-orange-400'
-                            : 'text-blue-600 dark:text-blue-400'
-                        }`}
-                      >
-                        {normalizeMediaCategory(item.category, item.title)}
-                      </span>
+                      {item.kind === 'video' ? (
+                        <span className="font-semibold text-slate-600 dark:text-slate-300">
+                          Video
+                        </span>
+                      ) : (
+                        <span
+                          className={`font-semibold ${
+                            normalizeMediaCategory(item.category, item.title) === 'Promo'
+                              ? 'text-orange-600 dark:text-orange-400'
+                              : 'text-blue-600 dark:text-blue-400'
+                          }`}
+                        >
+                          {normalizeMediaCategory(item.category, item.title)}
+                        </span>
+                      )}
                       <span aria-hidden="true">·</span>
                       <span className="tabular-nums">{formatFileSize(item.size)}</span>
                       <span aria-hidden="true">·</span>
@@ -701,14 +776,16 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                       <Download className="w-3.5 h-3.5 shrink-0" />
                       <span>Download</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={(e) => handleDelete(item, e)}
-                      className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 flex items-center justify-center transition-colors cursor-pointer"
-                      title="Hapus media"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={(e) => handleDelete(item, e)}
+                        className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 flex items-center justify-center transition-colors cursor-pointer"
+                        title="Hapus media"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                 </div>
               </article>
@@ -725,8 +802,8 @@ export const MediaHub: React.FC<MediaHubProps> = ({
         </div>
       )}
 
-      {/* UPLOAD MODAL */}
-      {showUploadModal && (
+      {/* UPLOAD MODAL (Admin only) */}
+      {isAdmin && showUploadModal && (
         <div
           role="dialog"
           aria-modal="true"
@@ -799,27 +876,29 @@ export const MediaHub: React.FC<MediaHubProps> = ({
               </div>
             )}
 
-            <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                Kategori
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                {MEDIA_CATEGORIES.map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setUploadCategory(cat)}
-                    className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
-                      uploadCategory === cat
-                        ? 'bg-orange-500 text-slate-950 border-orange-500'
-                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
+            {hasNonVideoPending && (
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Kategori
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {MEDIA_CATEGORIES.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setUploadCategory(cat)}
+                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                        uploadCategory === cat
+                          ? 'bg-orange-500 text-slate-950 border-orange-500'
+                          : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="flex items-center gap-2 pt-2">
               <button
@@ -870,7 +949,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
             className="shrink-0 flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10 text-white"
           >
             <div className="min-w-0 flex-1 max-w-xl">
-              {editingId === activeItem.id ? (
+              {isAdmin && editingId === activeItem.id ? (
                 <form
                   onSubmit={(e) => handleSaveRename(activeItem, e)}
                   className="flex flex-wrap items-center gap-1.5"
@@ -891,22 +970,24 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                     className="flex-1 min-w-[180px] px-3 py-1.5 rounded-xl bg-white/15 border border-orange-400 text-sm font-bold text-white placeholder:text-white/50 focus:outline-none focus:ring-2 focus:ring-orange-400/50"
                     placeholder="Nama judul media..."
                   />
-                  <div className="flex items-center gap-1 bg-white/10 p-1 rounded-xl">
-                    {MEDIA_CATEGORIES.map((cat) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setEditingCategory(cat)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                          editingCategory === cat
-                            ? 'bg-orange-500 text-slate-950'
-                            : 'text-white/80 hover:text-white'
-                        }`}
-                      >
-                        {cat}
-                      </button>
-                    ))}
-                  </div>
+                  {activeItem.kind !== 'video' && (
+                    <div className="flex items-center gap-1 bg-white/10 p-1 rounded-xl">
+                      {MEDIA_CATEGORIES.map((cat) => (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setEditingCategory(cat)}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                            editingCategory === cat
+                              ? 'bg-orange-500 text-slate-950'
+                              : 'text-white/80 hover:text-white'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <button
                     type="submit"
                     disabled={isRenaming || !editingTitle.trim()}
@@ -928,26 +1009,32 @@ export const MediaHub: React.FC<MediaHubProps> = ({
               ) : (
                 <div className="flex items-center gap-2 min-w-0">
                   <h2 className="text-sm sm:text-base font-bold truncate">{activeItem.title}</h2>
-                  <button
-                    type="button"
-                    onClick={(e) => handleStartRename(activeItem, e)}
-                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/80 hover:text-white transition-colors cursor-pointer shrink-0"
-                    title="Edit judul & kategori"
-                  >
-                    <Pencil className="w-3.5 h-3.5" />
-                  </button>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={(e) => handleStartRename(activeItem, e)}
+                      className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/80 hover:text-white transition-colors cursor-pointer shrink-0"
+                      title={activeItem.kind === 'video' ? 'Edit judul' : 'Edit judul & kategori'}
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               )}
               <div className="flex items-center gap-2 text-xs text-white/70 mt-0.5">
-                <span
-                  className={`font-semibold ${
-                    normalizeMediaCategory(activeItem.category, activeItem.title) === 'Promo'
-                      ? 'text-orange-300'
-                      : 'text-sky-300'
-                  }`}
-                >
-                  {normalizeMediaCategory(activeItem.category, activeItem.title)}
-                </span>
+                {activeItem.kind === 'video' ? (
+                  <span className="font-semibold text-white/90">Video</span>
+                ) : (
+                  <span
+                    className={`font-semibold ${
+                      normalizeMediaCategory(activeItem.category, activeItem.title) === 'Promo'
+                        ? 'text-orange-300'
+                        : 'text-sky-300'
+                    }`}
+                  >
+                    {normalizeMediaCategory(activeItem.category, activeItem.title)}
+                  </span>
+                )}
                 <span aria-hidden="true">·</span>
                 <span className="tabular-nums">{formatFileSize(activeItem.size)}</span>
                 <span aria-hidden="true">·</span>

@@ -6,9 +6,12 @@ import {
   Sun,
   Moon,
   Image as ImageIcon,
+  Images,
+  Calculator,
   Play,
   Target,
   Lock,
+  Unlock,
 } from 'lucide-react';
 import tabletWallpaper from '../assets/images/tablet_home_wallpaper_1796777752319.jpg';
 import { TabletWeatherWidget } from './TabletWeatherWidget';
@@ -18,13 +21,14 @@ interface TabletHomeScreenProps {
   onToggleDarkMode: () => void;
   onOpenCalculator: () => void;
   onOpenMedia: () => void;
-  onLock: () => void;
+  isAdmin: boolean;
+  onAdminClick: () => void;
   savedItemCount: number;
   targetSa: number;
   mediaCount: number;
 }
 
-/** Custom crisp Calculator + Money/Duit app icon */
+/** Custom crisp Calculator + Money/Duit app icon (Tablet/Desktop Dock) */
 const CalculatorMoneyAppIcon: React.FC<{ size?: 'lg' | 'dock' }> = ({ size = 'lg' }) => {
   const isDock = size === 'dock';
   return (
@@ -90,7 +94,7 @@ const CalculatorMoneyAppIcon: React.FC<{ size?: 'lg' | 'dock' }> = ({ size = 'lg
   );
 };
 
-/** Custom crisp Media Promo app icon */
+/** Custom crisp Media Promo app icon (Tablet/Desktop Dock) */
 const MediaPromoAppIcon: React.FC<{ size?: 'lg' | 'dock' }> = ({ size = 'lg' }) => {
   const isDock = size === 'dock';
   return (
@@ -125,13 +129,14 @@ export const TabletHomeScreen: React.FC<TabletHomeScreenProps> = ({
   onToggleDarkMode,
   onOpenCalculator,
   onOpenMedia,
-  onLock,
+  isAdmin,
+  onAdminClick,
   savedItemCount,
   targetSa,
   mediaCount,
 }) => {
   const [now, setNow] = useState<Date>(() => new Date());
-  const [wallpaperSrc, setWallpaperSrc] = useState<string>('https://i.imgur.com/lpSDsnR.jpg');
+  const [wallpaperSrc, setWallpaperSrc] = useState<string>('https://i.imgur.com/VEzOJ9q.jpg');
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000);
@@ -161,7 +166,7 @@ export const TabletHomeScreen: React.FC<TabletHomeScreenProps> = ({
 
   return (
     <div className="flex-1 min-h-0 w-full flex flex-col justify-between relative overflow-hidden isolate rounded-none sm:rounded-[1.75rem] bg-slate-900 text-white select-none">
-      {/* TABLET WALLPAPER BACKDROP (Subtle Misty / Hazy Tone) */}
+      {/* WALLPAPER BACKDROP (Subtle Misty / Hazy Tone) */}
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden rounded-[inherit]" aria-hidden="true">
         <img
           src={wallpaperSrc}
@@ -171,80 +176,91 @@ export const TabletHomeScreen: React.FC<TabletHomeScreenProps> = ({
             if (wallpaperSrc !== tabletWallpaper) setWallpaperSrc(tabletWallpaper);
           }}
           className={`w-full h-full object-cover object-center rounded-[inherit] transition-opacity duration-500 ${
-            darkMode ? 'opacity-65' : 'opacity-75'
+            darkMode ? 'opacity-85' : 'opacity-95'
           }`}
         />
         <div
           className={`absolute inset-0 rounded-[inherit] transition-colors duration-300 ${
             darkMode
-              ? 'bg-gradient-to-b from-slate-950/50 via-slate-900/35 to-slate-950/65'
-              : 'bg-gradient-to-b from-slate-900/35 via-slate-900/25 to-slate-950/50'
+              ? 'bg-gradient-to-b from-slate-950/25 via-slate-900/10 to-slate-950/35'
+              : 'bg-gradient-to-b from-slate-900/15 via-transparent to-slate-950/25'
           }`}
         />
       </div>
 
-      {/* 1. TABLET TOP STATUS BAR */}
-      <div className="relative z-10 shrink-0 flex items-center justify-between px-4 sm:px-6 py-2 text-xs font-semibold text-white/95 bg-slate-950/30 sm:rounded-t-[1.75rem]">
-        <div className="flex items-center gap-2.5 tabular-nums">
-          <span className="font-bold tracking-tight">{timeString}</span>
-          <span className="text-white/75 hidden xs:inline">{shortDateString}</span>
+      {/* 1. TOP STATUS BAR */}
+      <div className="relative z-10 shrink-0 flex items-center justify-between gap-2 px-3.5 sm:px-6 py-2 text-xs font-semibold text-white/95 bg-slate-950/35 backdrop-blur-md sm:rounded-t-[1.75rem]">
+        <div className="flex items-center gap-2 tabular-nums min-w-0">
+          <span className="font-bold tracking-tight shrink-0">{timeString}</span>
+          <span className="text-white/75 text-[11px] sm:text-xs truncate">{shortDateString}</span>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 text-white/90">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-1.5 text-white/90">
             <Signal className="w-3.5 h-3.5" />
             <Wifi className="w-3.5 h-3.5" />
-            <span className="text-[11px] tabular-nums font-bold">100%</span>
+            <span className="text-[11px] tabular-nums font-bold hidden min-[360px]:inline">100%</span>
             <BatteryFull className="w-4 h-4 text-emerald-300" />
           </div>
+          {/* Theme toggle in top bar on tablet/desktop only (mobile uses bottom navbar Tema) */}
           <button
             type="button"
             onClick={onToggleDarkMode}
-            className="p-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer"
+            className="hidden sm:inline-flex items-center justify-center p-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer"
             title={darkMode ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
+            aria-label={darkMode ? 'Ganti ke Mode Terang' : 'Ganti ke Mode Gelap'}
           >
             {darkMode ? <Sun className="w-3.5 h-3.5 text-amber-300" /> : <Moon className="w-3.5 h-3.5" />}
           </button>
           <button
             type="button"
-            onClick={onLock}
-            className="p-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors cursor-pointer"
-            title="Kunci Layar"
+            onClick={onAdminClick}
+            className={`inline-flex items-center justify-center w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 rounded-full active:scale-95 transition-all cursor-pointer ${
+              isAdmin
+                ? 'bg-emerald-500/30 border border-emerald-300/60 hover:bg-emerald-500/40 text-emerald-200'
+                : 'bg-white/15 hover:bg-white/25 text-white'
+            }`}
+            title={isAdmin ? 'Mode Admin Aktif (Klik untuk kelola)' : 'Login Admin'}
+            aria-label={isAdmin ? 'Mode Admin Aktif' : 'Login Admin'}
           >
-            <Lock className="w-3.5 h-3.5" />
+            {isAdmin ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
           </button>
         </div>
       </div>
 
-      {/* 2. TABLET DESKTOP CONTENT: UNIFIED WEATHER + CLOCK + DESCRIPTION WIDGET */}
-      <div className="relative z-10 flex-1 min-h-0 overflow-y-auto px-4 sm:px-8 py-4 sm:py-6 flex flex-col justify-start">
-        <div className="w-full max-w-4xl mx-auto rounded-3xl bg-slate-900/55 dark:bg-slate-950/60 backdrop-blur-xl border border-white/20 shadow-xl overflow-hidden text-white">
+      {/* 2. MAIN CONTENT: UNIFIED WEATHER + CLOCK + DESCRIPTION WIDGET */}
+      <div className="relative z-10 flex-1 min-h-0 overflow-y-auto px-3 min-[390px]:px-4 sm:px-8 py-3 min-[390px]:py-4 sm:py-6 flex flex-col">
+        <div className="w-full max-w-4xl mx-auto my-auto sm:my-0 rounded-2xl min-[390px]:rounded-3xl bg-slate-900/55 dark:bg-slate-950/60 backdrop-blur-xl border border-white/20 shadow-xl overflow-hidden text-white">
           {/* Top Row: Weather + Support for Oxygen Clock */}
           <div className="grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-white/15">
             <div className="md:col-span-7">
               <TabletWeatherWidget embedded />
             </div>
 
-            <div className="md:col-span-5 p-4 sm:p-5 flex flex-col justify-between gap-3">
+            <div className="md:col-span-5 p-3.5 min-[390px]:p-4 sm:p-5 flex flex-col justify-between gap-2.5 min-[390px]:gap-3">
               <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="text-xs font-semibold text-orange-300 tracking-wide">
+                <div className="min-w-0">
+                  <div className="text-[11px] min-[390px]:text-xs font-semibold text-orange-300 tracking-wide">
                     Support for Oxygen
                   </div>
-                  <div className="text-3xl sm:text-4xl font-bold tracking-tight tabular-nums leading-none mt-1.5">
+                  <div className="text-[28px] min-[390px]:text-3xl sm:text-4xl font-bold tracking-tight tabular-nums leading-none mt-1 min-[390px]:mt-1.5">
                     {timeString}
                   </div>
-                  <div className="text-xs text-white/80 mt-1">{fullDateString}</div>
+                  <div className="text-[11px] min-[390px]:text-xs text-white/80 mt-1 truncate">
+                    {fullDateString}
+                  </div>
                 </div>
-                <div className="w-9 h-9 rounded-xl bg-orange-500/20 border border-orange-400/40 flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 min-[390px]:w-9 min-[390px]:h-9 rounded-xl bg-orange-500/20 border border-orange-400/40 flex items-center justify-center shrink-0">
                   <Target className="w-4 h-4 text-orange-300" />
                 </div>
               </div>
 
-              <div className="pt-2.5 border-t border-white/15 flex items-center justify-between text-xs text-white/85">
-                <span>Target Aktif: <strong className="text-white tabular-nums">{targetSa} SA</strong></span>
-                <span className="text-white/60">·</span>
-                <span>
+              <div className="pt-2.5 border-t border-white/15 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] min-[390px]:text-xs text-white/85">
+                <span className="whitespace-nowrap">
+                  Target Aktif: <strong className="text-white tabular-nums">{targetSa} SA</strong>
+                </span>
+                <span className="text-white/50 hidden min-[360px]:inline" aria-hidden="true">·</span>
+                <span className="whitespace-nowrap">
                   {savedItemCount > 0 ? `${savedItemCount} item di struk` : `${mediaCount} file media`}
                 </span>
               </div>
@@ -252,19 +268,67 @@ export const TabletHomeScreen: React.FC<TabletHomeScreenProps> = ({
           </div>
 
           {/* Bottom Integrated Row: Description Text right below Weather & Clock */}
-          <div className="px-4 sm:px-6 py-3 border-t border-white/15 bg-white/5 text-center">
-            <p className="text-xs sm:text-sm md:text-base font-medium text-white/95 leading-relaxed [text-wrap:balance]">
+          <div className="px-3.5 min-[390px]:px-4 sm:px-6 py-2.5 sm:py-3 border-t border-white/15 bg-white/5 text-center">
+            <p className="text-[11px] min-[390px]:text-xs sm:text-sm md:text-base font-medium text-white/95 leading-relaxed [text-wrap:balance]">
               Tablet untuk mendukung aktifitas perhitungan revenue, template brosur dan lainnya.
             </p>
           </div>
         </div>
       </div>
 
-      {/* 3. BOTTOM TABLET DOCK ("dibawah sperti tablet umum" dengan Media di tengah) */}
-      <div className="relative z-10 shrink-0 px-4 pb-3 pt-1 flex flex-col items-center gap-2.5">
+      {/* 3A. MOBILE BOTTOM NAVBAR (Clean full-width docked bar with SVG icons only) */}
+      <nav
+        aria-label="Navigasi Utama Mobile"
+        className="sm:hidden relative z-20 shrink-0 w-full border-t border-white/15 bg-slate-950/80 backdrop-blur-2xl px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+      >
+        <div className="grid grid-cols-3 items-center max-w-md mx-auto gap-1">
+          <button
+            type="button"
+            onClick={onOpenCalculator}
+            className="min-h-[48px] flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-1 text-white/90 hover:text-white active:bg-white/10 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+            aria-label="Buka Kalkulator"
+          >
+            <Calculator className="w-[21px] h-[21px] min-[390px]:w-[22px] min-[390px]:h-[22px] text-emerald-300" strokeWidth={1.9} />
+            <span className="text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap">
+              Kalkulator
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenMedia}
+            className="min-h-[48px] flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-1 text-white/90 hover:text-white active:bg-white/10 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400/70"
+            aria-label="Buka Media"
+          >
+            <Images className="w-[21px] h-[21px] min-[390px]:w-[22px] min-[390px]:h-[22px] text-orange-300" strokeWidth={1.9} />
+            <span className="text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap">
+              Media
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleDarkMode}
+            className="min-h-[48px] flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-1 text-white/90 hover:text-white active:bg-white/10 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70"
+            aria-label={darkMode ? 'Ganti ke Tema Terang' : 'Ganti ke Tema Gelap'}
+          >
+            {darkMode ? (
+              <Sun className="w-[21px] h-[21px] min-[390px]:w-[22px] min-[390px]:h-[22px] text-amber-300" strokeWidth={1.9} />
+            ) : (
+              <Moon className="w-[21px] h-[21px] min-[390px]:w-[22px] min-[390px]:h-[22px] text-sky-300" strokeWidth={1.9} />
+            )}
+            <span className="text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap">
+              Tema
+            </span>
+          </button>
+        </div>
+      </nav>
+
+      {/* 3B. TABLET & DESKTOP BOTTOM FLOATING DOCK */}
+      <div className="hidden sm:flex relative z-10 shrink-0 px-4 pb-3 pt-1 flex-col items-center gap-2.5">
         <nav
           aria-label="Dock Aplikasi Tablet"
-          className="inline-flex items-center gap-3 sm:gap-5 px-4 sm:px-6 py-2.5 rounded-[28px] bg-slate-900/55 dark:bg-slate-950/65 backdrop-blur-2xl border border-white/25 shadow-2xl"
+          className="inline-flex items-center gap-5 px-6 py-2.5 rounded-[28px] bg-slate-900/55 dark:bg-slate-950/65 backdrop-blur-2xl border border-white/25 shadow-2xl"
         >
           {/* Left Dock App: Kalkulator Revenue */}
           <button
@@ -321,3 +385,4 @@ export const TabletHomeScreen: React.FC<TabletHomeScreenProps> = ({
     </div>
   );
 };
+

@@ -3,6 +3,17 @@ import { supabase } from '../lib/supabase';
 
 export type MediaKind = 'image' | 'video' | 'document';
 export type MediaSource = 'supabase' | 'local' | 'sample';
+export type MediaCategory = 'Promo' | 'Reguler';
+
+export function normalizeMediaCategory(category?: string, title?: string): MediaCategory {
+  const cat = (category || '').trim().toLowerCase();
+  if (cat === 'reguler' || cat.includes('reguler')) return 'Reguler';
+  if (cat === 'promo') return 'Promo';
+  // Legacy items saved as 'Brosur Promo' / 'Daftar Harga' before Promo/Reguler split:
+  const t = (title || '').trim().toLowerCase();
+  if (t.includes('reguler')) return 'Reguler';
+  return 'Promo';
+}
 
 export interface MediaItem {
   id: string;
@@ -49,15 +60,17 @@ const DB_VERSION = 1;
 const STORE_NAME = 'media_items';
 const SAMPLE_HIDDEN_KEY = 'oxykal_sample_brochure_hidden';
 const SAMPLE_TITLE_KEY = 'oxykal_sample_brochure_title';
+const SAMPLE_CATEGORY_KEY = 'oxykal_sample_brochure_category';
 const TITLE_OVERRIDES_KEY = 'oxykal_media_title_overrides';
+const CATEGORY_OVERRIDES_KEY = 'oxykal_media_category_overrides';
 const SUPABASE_BUCKET = 'media-promo';
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB
 
 export const SAMPLE_MEDIA_ID = 'sample-promo-desember-brochure';
 
-function readTitleOverrides(): Record<string, string> {
+function readStorageMap(key: string): Record<string, string> {
   try {
-    const raw = localStorage.getItem(TITLE_OVERRIDES_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' ? parsed : {};
@@ -66,15 +79,15 @@ function readTitleOverrides(): Record<string, string> {
   }
 }
 
-function writeTitleOverride(id: string, title: string | null) {
+function writeStorageMapEntry(key: string, id: string, value: string | null) {
   try {
-    const map = readTitleOverrides();
-    if (title === null) {
+    const map = readStorageMap(key);
+    if (value === null) {
       delete map[id];
     } else {
-      map[id] = title;
+      map[id] = value;
     }
-    localStorage.setItem(TITLE_OVERRIDES_KEY, JSON.stringify(map));
+    localStorage.setItem(key, JSON.stringify(map));
   } catch {
     // ignore storage quota errors
   }
@@ -82,10 +95,12 @@ function writeTitleOverride(id: string, title: string | null) {
 
 export const createSampleMediaItem = (): MediaItem => {
   const customTitle = localStorage.getItem(SAMPLE_TITLE_KEY)?.trim();
+  const customCategory = localStorage.getItem(SAMPLE_CATEGORY_KEY)?.trim();
+  const title = customTitle || 'Brosur Promo Desember 75 & 100 Mbps';
   return {
     id: SAMPLE_MEDIA_ID,
-    title: customTitle || 'Brosur Promo Desember 75 & 100 Mbps',
-    category: 'Brosur Promo',
+    title,
+    category: normalizeMediaCategory(customCategory || 'Promo', title),
     kind: 'image',
     mimeType: 'image/jpeg',
     fileName: 'Brosur-Promo-Desember-Oxygen.jpg',
@@ -166,7 +181,7 @@ async function loadLocalMediaItems(): Promise<MediaItem[]> {
       .map((rec) => ({
         id: rec.id,
         title: rec.title,
-        category: rec.category,
+        category: normalizeMediaCategory(rec.category, rec.title),
         kind: rec.kind,
         mimeType: rec.mimeType,
         fileName: rec.fileName,
@@ -195,12 +210,18 @@ export async function loadAllMediaItems(): Promise<MediaItem[]> {
       .limit(100);
 
     if (!error && Array.isArray(data)) {
-      const overrides = readTitleOverrides();
+      const titleOverrides = readStorageMap(TITLE_OVERRIDES_KEY);
+      const categoryOverrides = readStorageMap(CATEGORY_OVERRIDES_KEY);
       for (const row of data as SupabaseMediaRow[]) {
+        const resolvedTitle = titleOverrides[row.id] || row.title;
+        const resolvedCategory = normalizeMediaCategory(
+          categoryOverrides[row.id] || row.category,
+          resolvedTitle
+        );
         items.push({
           id: row.id,
-          title: overrides[row.id] || row.title,
-          category: row.category,
+          title: resolvedTitle,
+          category: resolvedCategory,
           kind: row.kind,
           mimeType: row.mime_type,
           fileName: row.file_name,
@@ -248,9 +269,7 @@ export async function saveMediaFile(
   const kind = detectMediaKind(file.type, file.name);
   const cleanName = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
   const title = (customTitle || cleanName || file.name).trim().slice(0, 200);
-  const defaultCategory =
-    category ||
-    (kind === 'video' ? 'Video Promo' : kind === 'image' ? 'Brosur Promo' : 'Dokumen');
+  const defaultCategory: MediaCategory = normalizeMediaCategory(category, title);
   const id = `media-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const createdAt = new Date().toISOString();
   const safeFileName = sanitizeFileName(file.name);
@@ -353,39 +372,45 @@ export async function saveMediaFile(
   };
 }
 
-export async function updateMediaTitle(
+export async function updateMediaMetadata(
   item: MediaItem,
-  newTitle: string
-): Promise<{ title: string; savedToDatabase: boolean }> {
-  const cleanTitle = newTitle.trim().slice(0, 200);
+  updates: { title?: string; category?: MediaCategory }
+): Promise<{ title: string; category: MediaCategory; savedToDatabase: boolean }> {
+  const cleanTitle = (updates.title ?? item.title).trim().slice(0, 200);
   if (!cleanTitle) {
     throw new Error('Judul media tidak boleh kosong.');
   }
+  const cleanCategory: MediaCategory = normalizeMediaCategory(
+    updates.category ?? item.category,
+    cleanTitle
+  );
 
   if (item.id === SAMPLE_MEDIA_ID || item.isSample) {
     localStorage.setItem(SAMPLE_TITLE_KEY, cleanTitle);
-    return { title: cleanTitle, savedToDatabase: false };
+    localStorage.setItem(SAMPLE_CATEGORY_KEY, cleanCategory);
+    return { title: cleanTitle, category: cleanCategory, savedToDatabase: false };
   }
 
   if (item.source === 'supabase') {
     try {
       const { data, error } = await supabase
         .from('media_items')
-        .update({ title: cleanTitle })
+        .update({ title: cleanTitle, category: cleanCategory })
         .eq('id', item.id)
         .select('id');
 
       if (!error && Array.isArray(data) && data.length > 0) {
-        writeTitleOverride(item.id, null);
-        return { title: cleanTitle, savedToDatabase: true };
+        writeStorageMapEntry(TITLE_OVERRIDES_KEY, item.id, null);
+        writeStorageMapEntry(CATEGORY_OVERRIDES_KEY, item.id, null);
+        return { title: cleanTitle, category: cleanCategory, savedToDatabase: true };
       }
     } catch (err) {
-      console.warn('Supabase title update fallback to local override:', err);
+      console.warn('Supabase metadata update fallback to local override:', err);
     }
 
-    // Fallback when UPDATE RLS policy hasn't been enabled yet in Supabase
-    writeTitleOverride(item.id, cleanTitle);
-    return { title: cleanTitle, savedToDatabase: false };
+    writeStorageMapEntry(TITLE_OVERRIDES_KEY, item.id, cleanTitle);
+    writeStorageMapEntry(CATEGORY_OVERRIDES_KEY, item.id, cleanCategory);
+    return { title: cleanTitle, category: cleanCategory, savedToDatabase: false };
   }
 
   // Local IndexedDB record update
@@ -400,7 +425,7 @@ export async function updateMediaTitle(
         resolve();
         return;
       }
-      const putReq = store.put({ ...existing, title: cleanTitle });
+      const putReq = store.put({ ...existing, title: cleanTitle, category: cleanCategory });
       putReq.onsuccess = () => resolve();
       putReq.onerror = () => reject(putReq.error);
     };
@@ -408,7 +433,15 @@ export async function updateMediaTitle(
   });
   db.close();
 
-  return { title: cleanTitle, savedToDatabase: false };
+  return { title: cleanTitle, category: cleanCategory, savedToDatabase: false };
+}
+
+export async function updateMediaTitle(
+  item: MediaItem,
+  newTitle: string
+): Promise<{ title: string; savedToDatabase: boolean }> {
+  const res = await updateMediaMetadata(item, { title: newTitle });
+  return { title: res.title, savedToDatabase: res.savedToDatabase };
 }
 
 export async function deleteMediaItem(item: MediaItem): Promise<void> {
@@ -417,7 +450,8 @@ export async function deleteMediaItem(item: MediaItem): Promise<void> {
     return;
   }
 
-  writeTitleOverride(item.id, null);
+  writeStorageMapEntry(TITLE_OVERRIDES_KEY, item.id, null);
+  writeStorageMapEntry(CATEGORY_OVERRIDES_KEY, item.id, null);
 
   if (item.source === 'supabase') {
     if (item.storagePath) {

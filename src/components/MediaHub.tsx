@@ -25,9 +25,11 @@ import {
 import {
   MediaItem,
   MediaKind,
+  MediaCategory,
+  normalizeMediaCategory,
   loadAllMediaItems,
   saveMediaFile,
-  updateMediaTitle,
+  updateMediaMetadata,
   deleteMediaItem,
   restoreSampleMediaItem,
   downloadMediaItem,
@@ -42,9 +44,10 @@ interface MediaHubProps {
   onMediaCountChange?: (count: number) => void;
 }
 
-type FilterType = 'all' | MediaKind;
+type KindFilterType = 'all' | MediaKind;
+type CategoryFilterType = 'all' | MediaCategory;
 
-const MEDIA_CATEGORIES = ['Brosur Promo', 'Video Promo', 'Daftar Harga', 'Lainnya'];
+const MEDIA_CATEGORIES: MediaCategory[] = ['Promo', 'Reguler'];
 
 export const MediaHub: React.FC<MediaHubProps> = ({
   darkMode,
@@ -54,7 +57,8 @@ export const MediaHub: React.FC<MediaHubProps> = ({
 }) => {
   const [items, setItems] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
-  const [filter, setFilter] = useState<FilterType>('all');
+  const [kindFilter, setKindFilter] = useState<KindFilterType>('all');
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilterType>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   // Lightbox popup state
@@ -65,7 +69,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   const [showUploadModal, setShowUploadModal] = useState<boolean>(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [uploadTitle, setUploadTitle] = useState<string>('');
-  const [uploadCategory, setUploadCategory] = useState<string>('Brosur Promo');
+  const [uploadCategory, setUploadCategory] = useState<MediaCategory>('Promo');
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isDragging, setIsDragging] = useState<boolean>(false);
 
@@ -75,9 +79,10 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   const uploadTitleInputRef = useRef<HTMLInputElement | null>(null);
   const lightboxBackdropDownRef = useRef<boolean>(false);
 
-  // Inline rename state
+  // Inline rename & category edit state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState<string>('');
+  const [editingCategory, setEditingCategory] = useState<MediaCategory>('Promo');
   const [isRenaming, setIsRenaming] = useState<boolean>(false);
 
   const showFeedback = (msg: string) => {
@@ -112,20 +117,25 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     };
   }, [onMediaCountChange]);
 
+  const kindScopedItems = useMemo(() => {
+    return items.filter((item) => kindFilter === 'all' || item.kind === kindFilter);
+  }, [items, kindFilter]);
+
   const filteredItems = useMemo(() => {
-    return items.filter((item) => {
-      if (filter !== 'all' && item.kind !== filter) return false;
+    return kindScopedItems.filter((item) => {
+      const cat = normalizeMediaCategory(item.category, item.title);
+      if (categoryFilter !== 'all' && cat !== categoryFilter) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         return (
           item.title.toLowerCase().includes(q) ||
-          item.category.toLowerCase().includes(q) ||
+          cat.toLowerCase().includes(q) ||
           item.fileName.toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [items, filter, searchQuery]);
+  }, [kindScopedItems, categoryFilter, searchQuery]);
 
   const activeItem = activeIndex !== null ? filteredItems[activeIndex] ?? null : null;
 
@@ -179,7 +189,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     };
   }, [showUploadModal, pendingFiles.length]);
 
-  const counts = useMemo(() => {
+  const kindCounts = useMemo(() => {
     return {
       all: items.length,
       image: items.filter((i) => i.kind === 'image').length,
@@ -188,6 +198,17 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     };
   }, [items]);
 
+  const categoryCounts = useMemo(() => {
+    return {
+      all: kindScopedItems.length,
+      Promo: kindScopedItems.filter((i) => normalizeMediaCategory(i.category, i.title) === 'Promo')
+        .length,
+      Reguler: kindScopedItems.filter(
+        (i) => normalizeMediaCategory(i.category, i.title) === 'Reguler'
+      ).length,
+    };
+  }, [kindScopedItems]);
+
   const handleFilesSelected = (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
     const arr = Array.from(fileList);
@@ -195,10 +216,17 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     if (arr.length === 1) {
       const clean = arr[0].name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
       setUploadTitle(clean);
-      const kind = detectMediaKind(arr[0].type, arr[0].name);
-      setUploadCategory(kind === 'video' ? 'Video Promo' : kind === 'image' ? 'Brosur Promo' : 'Daftar Harga');
+      const lower = clean.toLowerCase();
+      if (lower.includes('reguler')) {
+        setUploadCategory('Reguler');
+      } else if (lower.includes('promo')) {
+        setUploadCategory('Promo');
+      } else {
+        setUploadCategory(categoryFilter === 'Reguler' ? 'Reguler' : 'Promo');
+      }
     } else {
       setUploadTitle('');
+      setUploadCategory(categoryFilter === 'Reguler' ? 'Reguler' : 'Promo');
     }
     setShowUploadModal(true);
   };
@@ -244,6 +272,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     e?.stopPropagation();
     setEditingId(item.id);
     setEditingTitle(item.title);
+    setEditingCategory(normalizeMediaCategory(item.category, item.title));
   };
 
   const handleCancelRename = (e?: React.MouseEvent) => {
@@ -256,26 +285,34 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     e?.stopPropagation();
     e?.preventDefault();
     const trimmed = editingTitle.trim();
+    const currentCat = normalizeMediaCategory(item.category, item.title);
     if (!trimmed) {
       showFeedback('Judul media tidak boleh kosong.');
       return;
     }
-    if (trimmed === item.title) {
+    if (trimmed === item.title && editingCategory === currentCat) {
       setEditingId(null);
       return;
     }
 
     setIsRenaming(true);
     try {
-      const result = await updateMediaTitle(item, trimmed);
+      const result = await updateMediaMetadata(item, {
+        title: trimmed,
+        category: editingCategory,
+      });
       setItems((prev) =>
-        prev.map((it) => (it.id === item.id ? { ...it, title: result.title } : it))
+        prev.map((it) =>
+          it.id === item.id
+            ? { ...it, title: result.title, category: result.category }
+            : it
+        )
       );
       setEditingId(null);
       setEditingTitle('');
-      showFeedback('Judul media berhasil diperbarui.');
+      showFeedback('Info media berhasil diperbarui.');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal mengubah judul media.';
+      const msg = err instanceof Error ? err.message : 'Gagal memperbarui media.';
       showFeedback(msg);
     } finally {
       setIsRenaming(false);
@@ -420,42 +457,82 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       </header>
 
       {/* FILTER & SEARCH BAR */}
-      <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-4 py-2.5 bg-white/80 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800">
-        {/* Segmented filter tabs */}
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 overflow-x-auto scrollbar-none">
-          {(
-            [
-              { key: 'all', label: 'Semua', count: counts.all },
-              { key: 'image', label: 'Gambar & Brosur', count: counts.image },
-              { key: 'video', label: 'Video', count: counts.video },
-              { key: 'document', label: 'Dokumen', count: counts.document },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setFilter(tab.key)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                filter === tab.key
-                  ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              {tab.label} ({tab.count})
-            </button>
-          ))}
+      <div className="shrink-0 px-4 py-2.5 bg-white/80 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 space-y-2">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          {/* Primary segmented tabs: Semua / Gambar & Brosur / Video / Dokumen */}
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 overflow-x-auto scrollbar-none">
+            {(
+              [
+                { key: 'all', label: 'Semua', count: kindCounts.all },
+                { key: 'image', label: 'Gambar & Brosur', count: kindCounts.image },
+                { key: 'video', label: 'Video', count: kindCounts.video },
+                { key: 'document', label: 'Dokumen', count: kindCounts.document },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setKindFilter(tab.key)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  kindFilter === tab.key
+                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {tab.label} ({tab.count})
+              </button>
+            ))}
+          </div>
+
+          {/* Search input */}
+          <div className="relative sm:w-64 shrink-0">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari brosur atau video..."
+              className="w-full pl-9 pr-3 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+            />
+          </div>
         </div>
 
-        {/* Search input */}
-        <div className="relative sm:w-64 shrink-0">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari brosur atau video..."
-            className="w-full pl-9 pr-3 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
-          />
+        {/* Sub-filter row: Semua / Promo / Reguler inside selected tab */}
+        <div className="flex items-center gap-2 overflow-x-auto scrollbar-none">
+          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+            Kategori:
+          </span>
+          <div className="flex items-center gap-1.5">
+            {(
+              [
+                { key: 'all', label: 'Semua', count: categoryCounts.all },
+                { key: 'Promo', label: 'Promo', count: categoryCounts.Promo },
+                { key: 'Reguler', label: 'Reguler', count: categoryCounts.Reguler },
+              ] as const
+            ).map((sub) => {
+              const isActive = categoryFilter === sub.key;
+              const activeStyle =
+                sub.key === 'Promo'
+                  ? 'bg-orange-500 text-slate-950 border-orange-500'
+                  : sub.key === 'Reguler'
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 border-slate-900 dark:border-slate-100';
+              return (
+                <button
+                  key={sub.key}
+                  type="button"
+                  onClick={() => setCategoryFilter(sub.key)}
+                  className={`px-3 py-1 rounded-lg text-[11px] font-bold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                    isActive
+                      ? activeStyle
+                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                  }`}
+                >
+                  {sub.label} ({sub.count})
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -557,41 +634,59 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                       <form
                         onSubmit={(e) => handleSaveRename(item, e)}
                         onClick={(e) => e.stopPropagation()}
-                        className="flex items-center gap-1.5"
+                        className="space-y-2"
                       >
-                        <input
-                          type="text"
-                          autoFocus
-                          maxLength={200}
-                          value={editingTitle}
-                          onChange={(e) => setEditingTitle(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Escape') {
-                              e.stopPropagation();
-                              handleCancelRename();
-                            }
-                          }}
-                          disabled={isRenaming}
-                          className="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-orange-400 text-xs sm:text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40"
-                          placeholder="Nama judul media..."
-                        />
-                        <button
-                          type="submit"
-                          disabled={isRenaming || !editingTitle.trim()}
-                          className="p-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white disabled:opacity-50 transition-colors cursor-pointer shrink-0"
-                          title="Simpan judul"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleCancelRename}
-                          disabled={isRenaming}
-                          className="p-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer shrink-0"
-                          title="Batal"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            autoFocus
+                            maxLength={200}
+                            value={editingTitle}
+                            onChange={(e) => setEditingTitle(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                e.stopPropagation();
+                                handleCancelRename();
+                              }
+                            }}
+                            disabled={isRenaming}
+                            className="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-orange-400 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+                            placeholder="Nama judul media..."
+                          />
+                          <button
+                            type="submit"
+                            disabled={isRenaming || !editingTitle.trim()}
+                            className="p-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+                            title="Simpan perubahan"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleCancelRename}
+                            disabled={isRenaming}
+                            className="p-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer shrink-0"
+                            title="Batal"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {MEDIA_CATEGORIES.map((cat) => (
+                            <button
+                              key={cat}
+                              type="button"
+                              onClick={() => setEditingCategory(cat)}
+                              className={`py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                                editingCategory === cat
+                                  ? 'bg-orange-500 text-slate-950 border-orange-500'
+                                  : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                              }`}
+                            >
+                              {cat}
+                            </button>
+                          ))}
+                        </div>
                       </form>
                     ) : (
                       <div className="flex items-start justify-between gap-1.5">
@@ -605,14 +700,22 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                           type="button"
                           onClick={(e) => handleStartRename(item, e)}
                           className="p-1 -mt-0.5 rounded-lg text-slate-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-950/40 transition-colors cursor-pointer shrink-0"
-                          title="Edit judul media"
+                          title="Edit judul & kategori"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     )}
                     <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                      <span>{item.category}</span>
+                      <span
+                        className={`font-semibold ${
+                          normalizeMediaCategory(item.category, item.title) === 'Promo'
+                            ? 'text-orange-600 dark:text-orange-400'
+                            : 'text-blue-600 dark:text-blue-400'
+                        }`}
+                      >
+                        {normalizeMediaCategory(item.category, item.title)}
+                      </span>
                       <span aria-hidden="true">·</span>
                       <span className="tabular-nums">{formatFileSize(item.size)}</span>
                       <span aria-hidden="true">·</span>
@@ -801,7 +904,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
               {editingId === activeItem.id ? (
                 <form
                   onSubmit={(e) => handleSaveRename(activeItem, e)}
-                  className="flex items-center gap-1.5"
+                  className="flex flex-wrap items-center gap-1.5"
                 >
                   <input
                     type="text"
@@ -816,14 +919,30 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                       }
                     }}
                     disabled={isRenaming}
-                    className="flex-1 min-w-0 px-3 py-1.5 rounded-xl bg-white/15 border border-orange-400 text-sm font-bold text-white placeholder:text-white/50 focus:outline-none focus:ring-2 focus:ring-orange-400/50"
+                    className="flex-1 min-w-[180px] px-3 py-1.5 rounded-xl bg-white/15 border border-orange-400 text-sm font-bold text-white placeholder:text-white/50 focus:outline-none focus:ring-2 focus:ring-orange-400/50"
                     placeholder="Nama judul media..."
                   />
+                  <div className="flex items-center gap-1 bg-white/10 p-1 rounded-xl">
+                    {MEDIA_CATEGORIES.map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setEditingCategory(cat)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                          editingCategory === cat
+                            ? 'bg-orange-500 text-slate-950'
+                            : 'text-white/80 hover:text-white'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
                   <button
                     type="submit"
                     disabled={isRenaming || !editingTitle.trim()}
                     className="p-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 disabled:opacity-50 cursor-pointer shrink-0"
-                    title="Simpan judul"
+                    title="Simpan perubahan"
                   >
                     <Check className="w-4 h-4" />
                   </button>
@@ -844,14 +963,22 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                     type="button"
                     onClick={(e) => handleStartRename(activeItem, e)}
                     className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/80 hover:text-white transition-colors cursor-pointer shrink-0"
-                    title="Edit judul media"
+                    title="Edit judul & kategori"
                   >
                     <Pencil className="w-3.5 h-3.5" />
                   </button>
                 </div>
               )}
               <div className="flex items-center gap-2 text-xs text-white/70 mt-0.5">
-                <span>{activeItem.category}</span>
+                <span
+                  className={`font-semibold ${
+                    normalizeMediaCategory(activeItem.category, activeItem.title) === 'Promo'
+                      ? 'text-orange-300'
+                      : 'text-sky-300'
+                  }`}
+                >
+                  {normalizeMediaCategory(activeItem.category, activeItem.title)}
+                </span>
                 <span aria-hidden="true">·</span>
                 <span className="tabular-nums">{formatFileSize(activeItem.size)}</span>
                 <span aria-hidden="true">·</span>

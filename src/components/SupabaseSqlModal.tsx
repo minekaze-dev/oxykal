@@ -60,7 +60,7 @@ CREATE POLICY "Allow delete media-promo" ON storage.objects
 CREATE TABLE IF NOT EXISTS public.media_items (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,
-  category TEXT NOT NULL DEFAULT 'Brosur Promo',
+  category TEXT NOT NULL DEFAULT 'Promo',
   kind TEXT NOT NULL CHECK (kind IN ('image', 'video', 'document')),
   mime_type TEXT NOT NULL,
   file_name TEXT NOT NULL,

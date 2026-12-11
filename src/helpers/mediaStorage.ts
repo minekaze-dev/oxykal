@@ -1,7 +1,23 @@
 import { supabase } from '../lib/supabase';
 
-export type MediaKind = 'image' | 'video' | 'document';
+export type MediaKind = 'image' | 'video' | 'document' | 'template';
 export type MediaCategory = 'Promo' | 'Reguler';
+export type TemplateCategory = string;
+
+export const TEMPLATE_CATEGORIES: string[] = [
+  'Promo',
+  'Tagihan',
+  'Follow Up',
+  'Lainnya',
+];
+
+export const TEMPLATE_MIME_TYPE = 'text/oxykal-template';
+const LOCAL_TEMPLATE_CATEGORIES_KEY = 'oxykal_custom_template_categories_v1';
+
+export function isDefaultTemplateCategory(category: string): boolean {
+  const lower = category.trim().toLowerCase();
+  return TEMPLATE_CATEGORIES.some((def) => def.toLowerCase() === lower);
+}
 
 export function normalizeMediaCategory(category?: string, title?: string): MediaCategory {
   const cat = (category || '').trim().toLowerCase();
@@ -12,13 +28,162 @@ export function normalizeMediaCategory(category?: string, title?: string): Media
   return 'Promo';
 }
 
+export function normalizeTemplateCategory(category?: string): string {
+  const cleaned = (category || '').trim().replace(/\s+/g, ' ').slice(0, 50);
+  if (!cleaned) return 'Promo';
+  const lower = cleaned.toLowerCase();
+  const matchedDefault = TEMPLATE_CATEGORIES.find((def) => def.toLowerCase() === lower);
+  if (matchedDefault) return matchedDefault;
+  return cleaned;
+}
+
+function readLocalCustomCategories(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(LOCAL_TEMPLATE_CATEGORIES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      .map((v) => normalizeTemplateCategory(v));
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalCustomCategories(categories: string[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const customOnly = categories.filter((c) => !isDefaultTemplateCategory(c));
+    window.localStorage.setItem(LOCAL_TEMPLATE_CATEGORIES_KEY, JSON.stringify(customOnly));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function mergeTemplateCategoryLists(...lists: string[][]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const list of lists) {
+    for (const raw of list) {
+      const clean = (raw || '').trim().replace(/\s+/g, ' ').slice(0, 50);
+      if (!clean) continue;
+      const normalized = normalizeTemplateCategory(clean);
+      const key = normalized.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        result.push(normalized);
+      }
+    }
+  }
+  return result;
+}
+
+function isMissingTableError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  const code = (error.code || '').toUpperCase();
+  const msg = (error.message || '').toLowerCase();
+  return (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    msg.includes('could not find the table') ||
+    msg.includes('does not exist') ||
+    msg.includes('schema cache')
+  );
+}
+
+export async function loadTemplateCategories(): Promise<string[]> {
+  const localCustom = readLocalCustomCategories();
+  try {
+    const { data, error } = await supabase
+      .from('template_categories')
+      .select('name')
+      .order('created_at', { ascending: true });
+
+    if (error) {
+      if (isMissingTableError(error)) {
+        return mergeTemplateCategoryLists(TEMPLATE_CATEGORIES, localCustom);
+      }
+      console.warn('Failed loading template_categories:', error.message);
+      return mergeTemplateCategoryLists(TEMPLATE_CATEGORIES, localCustom);
+    }
+
+    const dbNames = Array.isArray(data)
+      ? data
+          .map((row: { name?: string }) => (typeof row.name === 'string' ? row.name : ''))
+          .filter(Boolean)
+      : [];
+
+    const merged = mergeTemplateCategoryLists(TEMPLATE_CATEGORIES, dbNames, localCustom);
+    writeLocalCustomCategories(merged);
+    return merged;
+  } catch {
+    return mergeTemplateCategoryLists(TEMPLATE_CATEGORIES, localCustom);
+  }
+}
+
+export async function createTemplateCategory(
+  rawName: string
+): Promise<{ name: string; savedToDatabase: boolean }> {
+  const trimmed = rawName.trim().replace(/\s+/g, ' ').slice(0, 50);
+  if (!trimmed) {
+    throw new Error('Nama kategori tidak boleh kosong.');
+  }
+  const cleanName = normalizeTemplateCategory(trimmed);
+
+  const localBefore = readLocalCustomCategories();
+  const nextLocal = mergeTemplateCategoryLists(TEMPLATE_CATEGORIES, localBefore, [cleanName]);
+  writeLocalCustomCategories(nextLocal);
+
+  if (isDefaultTemplateCategory(cleanName)) {
+    return { name: cleanName, savedToDatabase: true };
+  }
+
+  const { error } = await supabase
+    .from('template_categories')
+    .insert({ name: cleanName });
+
+  if (!error || error.code === '23505') {
+    return { name: cleanName, savedToDatabase: true };
+  }
+
+  if (isMissingTableError(error)) {
+    return { name: cleanName, savedToDatabase: false };
+  }
+
+  throw new Error(`Gagal menyimpan kategori ke database: ${error.message}`);
+}
+
+export async function deleteTemplateCategory(name: string): Promise<void> {
+  const cleanName = normalizeTemplateCategory(name);
+  if (isDefaultTemplateCategory(cleanName)) {
+    throw new Error('Kategori bawaan tidak dapat dihapus.');
+  }
+
+  const localBefore = readLocalCustomCategories();
+  writeLocalCustomCategories(
+    localBefore.filter((c) => c.toLowerCase() !== cleanName.toLowerCase())
+  );
+
+  const { error } = await supabase
+    .from('template_categories')
+    .delete()
+    .ilike('name', cleanName);
+
+  if (error && !isMissingTableError(error)) {
+    throw new Error(`Gagal menghapus kategori dari database: ${error.message}`);
+  }
+}
+
 export interface MediaItem {
   id: string;
   title: string;
-  category: MediaCategory;
+  category: string;
   kind: MediaKind;
   mimeType: string;
   fileName: string;
+  templateText?: string;
   size: number;
   createdAt: string;
   url: string;
@@ -29,7 +194,7 @@ interface LegacyLocalMediaRecord {
   id: string;
   title: string;
   category: string;
-  kind: MediaKind;
+  kind: 'image' | 'video' | 'document';
   mimeType: string;
   fileName: string;
   size: number;
@@ -41,7 +206,7 @@ interface SupabaseMediaRow {
   id: string;
   title: string;
   category: string;
-  kind: MediaKind;
+  kind: 'image' | 'video' | 'document';
   mime_type: string;
   file_name: string;
   size: number;
@@ -55,7 +220,7 @@ const LEGACY_STORE_NAME = 'media_items';
 const SUPABASE_BUCKET = 'media-promo';
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // 50 MB
 
-export function detectMediaKind(mimeType: string, fileName: string): MediaKind {
+export function detectMediaKind(mimeType: string, fileName: string): 'image' | 'video' | 'document' {
   const lowerMime = mimeType.toLowerCase();
   const lowerName = fileName.toLowerCase();
 
@@ -86,7 +251,35 @@ function sanitizeFileName(name: string): string {
   return safe.slice(0, 120) || 'media_file';
 }
 
+function extractImageFileName(storagePath: string, fallbackTitle: string): string {
+  if (!storagePath) return '';
+  const base = storagePath.split('/').pop() || '';
+  const extMatch = base.match(/\.([a-zA-Z0-9]+)$/);
+  const ext = extMatch ? extMatch[1].toLowerCase() : 'jpg';
+  const cleanTitle = sanitizeFileName(fallbackTitle).replace(/\.[^/.]+$/, '');
+  return `${cleanTitle || 'template_image'}.${ext}`;
+}
+
 function mapSupabaseRow(row: SupabaseMediaRow): MediaItem {
+  const isTemplate = row.mime_type === TEMPLATE_MIME_TYPE || row.id.startsWith('tpl-');
+  if (isTemplate) {
+    return {
+      id: row.id,
+      title: row.title,
+      category: normalizeTemplateCategory(row.category),
+      kind: 'template',
+      mimeType: TEMPLATE_MIME_TYPE,
+      fileName: row.storage_path
+        ? extractImageFileName(row.storage_path, row.title)
+        : extractFileNameFromUrl(row.public_url || '', row.title),
+      templateText: row.file_name || '',
+      size: Number(row.size) || 0,
+      createdAt: row.created_at,
+      url: row.public_url || '',
+      storagePath: row.storage_path || '',
+    };
+  }
+
   return {
     id: row.id,
     title: row.title,
@@ -325,6 +518,256 @@ export async function updateMediaMetadata(
   return { title: cleanTitle, category: cleanCategory };
 }
 
+function normalizeSafeHttpUrl(raw?: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new Error('Link gambar harus diawali http:// atau https://');
+    }
+    return parsed.toString();
+  } catch (err) {
+    if (err instanceof Error && err.message.includes('http://')) {
+      throw err;
+    }
+    throw new Error('Format link gambar tidak valid. Gunakan link lengkap (https://...).');
+  }
+}
+
+function extractFileNameFromUrl(url: string, fallbackTitle: string): string {
+  if (!url) return '';
+  try {
+    const pathname = new URL(url).pathname;
+    const base = pathname.split('/').pop() || '';
+    const extMatch = base.match(/\.([a-zA-Z0-9]+)$/);
+    const ext = extMatch ? extMatch[1].toLowerCase() : 'jpg';
+    const cleanTitle = sanitizeFileName(fallbackTitle).replace(/\.[^/.]+$/, '');
+    return `${cleanTitle || 'template_image'}.${ext}`;
+  } catch {
+    return `${sanitizeFileName(fallbackTitle) || 'template_image'}.jpg`;
+  }
+}
+
+export async function saveTemplateItem(params: {
+  title: string;
+  category: TemplateCategory;
+  text: string;
+  imageFile?: File | null;
+  imageUrl?: string;
+}): Promise<MediaItem> {
+  const cleanTitle = params.title.trim().slice(0, 200);
+  const cleanText = params.text.trim();
+  if (!cleanTitle) {
+    throw new Error('Judul template tidak boleh kosong.');
+  }
+  if (!cleanText) {
+    throw new Error('Isi teks template tidak boleh kosong.');
+  }
+
+  const resolvedCategory = normalizeTemplateCategory(params.category);
+  const id = `tpl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const createdAt = new Date().toISOString();
+
+  let storagePath = '';
+  let publicUrl = '';
+  let imageSize = 0;
+
+  if (params.imageFile) {
+    if (params.imageFile.size > MAX_UPLOAD_BYTES) {
+      throw new Error('Ukuran gambar maksimal 50 MB.');
+    }
+    const kindCheck = detectMediaKind(params.imageFile.type, params.imageFile.name);
+    if (kindCheck !== 'image') {
+      throw new Error('File pendukung template harus berupa gambar (JPG, PNG, WebP, GIF).');
+    }
+
+    const safeName = sanitizeFileName(params.imageFile.name);
+    storagePath = `templates/${id}-${safeName}`;
+    const mimeType = params.imageFile.type || 'image/jpeg';
+
+    const { error: uploadError } = await supabase.storage
+      .from(SUPABASE_BUCKET)
+      .upload(storagePath, params.imageFile, {
+        contentType: mimeType,
+        upsert: false,
+      });
+
+    if (uploadError) {
+      throw new Error(`Gagal upload gambar template: ${uploadError.message}`);
+    }
+
+    const { data: urlData } = supabase.storage
+      .from(SUPABASE_BUCKET)
+      .getPublicUrl(storagePath);
+    publicUrl = urlData.publicUrl;
+    imageSize = params.imageFile.size;
+  } else if (params.imageUrl && params.imageUrl.trim()) {
+    publicUrl = normalizeSafeHttpUrl(params.imageUrl);
+  }
+
+  const textSize = new Blob([cleanText]).size;
+  const totalSize = Math.min(MAX_UPLOAD_BYTES, textSize + imageSize);
+
+  const { error: insertError } = await supabase.from('media_items').insert({
+    id,
+    title: cleanTitle,
+    category: resolvedCategory,
+    kind: 'document',
+    mime_type: TEMPLATE_MIME_TYPE,
+    file_name: cleanText,
+    size: totalSize,
+    storage_path: storagePath,
+    public_url: publicUrl,
+    created_at: createdAt,
+  });
+
+  if (insertError) {
+    if (storagePath) {
+      await supabase.storage.from(SUPABASE_BUCKET).remove([storagePath]);
+    }
+    throw new Error(`Gagal menyimpan template ke Supabase: ${insertError.message}`);
+  }
+
+  return {
+    id,
+    title: cleanTitle,
+    category: resolvedCategory,
+    kind: 'template',
+    mimeType: TEMPLATE_MIME_TYPE,
+    fileName: storagePath
+      ? extractImageFileName(storagePath, cleanTitle)
+      : extractFileNameFromUrl(publicUrl, cleanTitle),
+    templateText: cleanText,
+    size: totalSize,
+    createdAt,
+    url: publicUrl,
+    storagePath,
+  };
+}
+
+export async function updateTemplateItem(
+  item: MediaItem,
+  updates: {
+    title: string;
+    category: TemplateCategory;
+    text: string;
+    newImageFile?: File | null;
+    imageUrl?: string;
+    removeImage?: boolean;
+  }
+): Promise<MediaItem> {
+  const cleanTitle = updates.title.trim().slice(0, 200);
+  const cleanText = updates.text.trim();
+  if (!cleanTitle) {
+    throw new Error('Judul template tidak boleh kosong.');
+  }
+  if (!cleanText) {
+    throw new Error('Isi teks template tidak boleh kosong.');
+  }
+
+  const resolvedCategory = normalizeTemplateCategory(updates.category);
+  let nextStoragePath = item.storagePath;
+  let nextPublicUrl = item.url;
+  let uploadedNewPath = '';
+  let oldPathToRemove = '';
+
+  if (updates.newImageFile) {
+    if (updates.newImageFile.size > MAX_UPLOAD_BYTES) {
+      throw new Error('Ukuran gambar maksimal 50 MB.');
+    }
+    const kindCheck = detectMediaKind(updates.newImageFile.type, updates.newImageFile.name);
+    if (kindCheck !== 'image') {
+      throw new Error('File pendukung template harus berupa gambar (JPG, PNG, WebP, GIF).');
+    }
+
+    const safeName = sanitizeFileName(updates.newImageFile.name);
+    uploadedNewPath = `templates/${item.id}-${Date.now()}-${safeName}`;
+    const mimeType = updates.newImageFile.type || 'image/jpeg';
+
+    const { error: uploadError } = await supabase.storage
+      .from(SUPABASE_BUCKET)
+      .upload(uploadedNewPath, updates.newImageFile, {
+        contentType: mimeType,
+        upsert: false,
+      });
+
+    if (uploadError) {
+      throw new Error(`Gagal upload gambar baru: ${uploadError.message}`);
+    }
+
+    const { data: urlData } = supabase.storage
+      .from(SUPABASE_BUCKET)
+      .getPublicUrl(uploadedNewPath);
+
+    oldPathToRemove = item.storagePath;
+    nextStoragePath = uploadedNewPath;
+    nextPublicUrl = urlData.publicUrl;
+  } else if (updates.removeImage) {
+    oldPathToRemove = item.storagePath;
+    nextStoragePath = '';
+    nextPublicUrl = '';
+  } else if (typeof updates.imageUrl === 'string' && updates.imageUrl.trim() !== item.url) {
+    const normalized = normalizeSafeHttpUrl(updates.imageUrl);
+    if (item.storagePath) {
+      oldPathToRemove = item.storagePath;
+    }
+    nextStoragePath = '';
+    nextPublicUrl = normalized;
+  }
+
+  const textSize = new Blob([cleanText]).size;
+  const nextSize = updates.newImageFile
+    ? Math.min(MAX_UPLOAD_BYTES, textSize + updates.newImageFile.size)
+    : updates.removeImage || !nextStoragePath
+      ? textSize
+      : Math.max(textSize, item.size);
+
+  const { data, error } = await supabase
+    .from('media_items')
+    .update({
+      title: cleanTitle,
+      category: resolvedCategory,
+      file_name: cleanText,
+      size: nextSize,
+      storage_path: nextStoragePath,
+      public_url: nextPublicUrl,
+    })
+    .eq('id', item.id)
+    .select('id');
+
+  if (error || !Array.isArray(data) || data.length === 0) {
+    if (uploadedNewPath) {
+      await supabase.storage.from(SUPABASE_BUCKET).remove([uploadedNewPath]);
+    }
+    throw new Error(
+      `Gagal memperbarui template di Supabase${error ? `: ${error.message}` : '.'}`
+    );
+  }
+
+  if (oldPathToRemove) {
+    const { error: cleanupError } = await supabase.storage
+      .from(SUPABASE_BUCKET)
+      .remove([oldPathToRemove]);
+    if (cleanupError) {
+      console.warn('Old template image cleanup warning:', cleanupError.message);
+    }
+  }
+
+  return {
+    ...item,
+    title: cleanTitle,
+    category: resolvedCategory,
+    fileName: nextStoragePath
+      ? extractImageFileName(nextStoragePath, cleanTitle)
+      : extractFileNameFromUrl(nextPublicUrl, cleanTitle),
+    templateText: cleanText,
+    size: nextSize,
+    url: nextPublicUrl,
+    storagePath: nextStoragePath,
+  };
+}
+
 export async function deleteMediaItem(item: MediaItem): Promise<void> {
   if (item.storagePath) {
     const { error: storageError } = await supabase.storage
@@ -342,6 +785,7 @@ export async function deleteMediaItem(item: MediaItem): Promise<void> {
 }
 
 export async function downloadMediaItem(item: MediaItem): Promise<void> {
+  if (!item.url) return;
   try {
     const response = await fetch(item.url);
     const blob = await response.blob();

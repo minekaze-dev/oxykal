@@ -23,20 +23,36 @@ import {
   Pencil,
   User,
   UserCheck,
+  Copy,
+  Send,
+  MessageSquareText,
+  Link2,
+  Phone,
 } from 'lucide-react';
 import {
   MediaItem,
   MediaKind,
   MediaCategory,
+  TemplateCategory,
+  TEMPLATE_CATEGORIES,
+  isDefaultTemplateCategory,
+  mergeTemplateCategoryLists,
+  loadTemplateCategories,
+  createTemplateCategory,
+  deleteTemplateCategory,
   normalizeMediaCategory,
+  normalizeTemplateCategory,
   loadAllMediaItems,
   saveMediaFile,
+  saveTemplateItem,
+  updateTemplateItem,
   updateMediaMetadata,
   deleteMediaItem,
   downloadMediaItem,
   formatFileSize,
   detectMediaKind,
 } from '../helpers/mediaStorage';
+import { BrochureContactEditor } from './BrochureContactEditor';
 
 interface MediaHubProps {
   darkMode: boolean;
@@ -49,8 +65,89 @@ interface MediaHubProps {
 
 type KindFilterType = 'all' | MediaKind;
 type CategoryFilterType = 'all' | MediaCategory;
+type TemplateCategoryFilterType = 'all' | TemplateCategory;
 
 const MEDIA_CATEGORIES: MediaCategory[] = ['Promo', 'Reguler'];
+
+const CUSTOM_CATEGORY_PALETTES = [
+  {
+    text: 'text-violet-600 dark:text-violet-400',
+    lightText: 'text-violet-300',
+    bar: 'bg-violet-500',
+    activeBtn: 'bg-violet-600 text-white border-violet-600',
+  },
+  {
+    text: 'text-cyan-600 dark:text-cyan-400',
+    lightText: 'text-cyan-300',
+    bar: 'bg-cyan-500',
+    activeBtn: 'bg-cyan-600 text-white border-cyan-600',
+  },
+  {
+    text: 'text-amber-600 dark:text-amber-400',
+    lightText: 'text-amber-300',
+    bar: 'bg-amber-500',
+    activeBtn: 'bg-amber-500 text-slate-950 border-amber-500',
+  },
+  {
+    text: 'text-pink-600 dark:text-pink-400',
+    lightText: 'text-pink-300',
+    bar: 'bg-pink-500',
+    activeBtn: 'bg-pink-600 text-white border-pink-600',
+  },
+  {
+    text: 'text-indigo-600 dark:text-indigo-400',
+    lightText: 'text-indigo-300',
+    bar: 'bg-indigo-500',
+    activeBtn: 'bg-indigo-600 text-white border-indigo-600',
+  },
+  {
+    text: 'text-teal-600 dark:text-teal-400',
+    lightText: 'text-teal-300',
+    bar: 'bg-teal-500',
+    activeBtn: 'bg-teal-600 text-white border-teal-600',
+  },
+];
+
+const getTemplateCategoryColor = (category: TemplateCategory) => {
+  switch (category.trim().toLowerCase()) {
+    case 'promo':
+      return {
+        text: 'text-orange-600 dark:text-orange-400',
+        lightText: 'text-orange-300',
+        bar: 'bg-orange-500',
+        activeBtn: 'bg-orange-500 text-slate-950 border-orange-500',
+      };
+    case 'tagihan':
+      return {
+        text: 'text-rose-600 dark:text-rose-400',
+        lightText: 'text-rose-300',
+        bar: 'bg-rose-500',
+        activeBtn: 'bg-rose-500 text-white border-rose-500',
+      };
+    case 'follow up':
+      return {
+        text: 'text-emerald-600 dark:text-emerald-400',
+        lightText: 'text-emerald-300',
+        bar: 'bg-emerald-500',
+        activeBtn: 'bg-emerald-600 text-white border-emerald-600',
+      };
+    case 'lainnya':
+      return {
+        text: 'text-blue-600 dark:text-blue-400',
+        lightText: 'text-sky-300',
+        bar: 'bg-blue-500',
+        activeBtn: 'bg-blue-600 text-white border-blue-600',
+      };
+    default: {
+      let hash = 0;
+      const key = category.trim().toLowerCase();
+      for (let i = 0; i < key.length; i += 1) {
+        hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+      }
+      return CUSTOM_CATEGORY_PALETTES[hash % CUSTOM_CATEGORY_PALETTES.length];
+    }
+  }
+};
 
 export const MediaHub: React.FC<MediaHubProps> = ({
   darkMode,
@@ -64,11 +161,14 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   const [loading, setLoading] = useState<boolean>(true);
   const [kindFilter, setKindFilter] = useState<KindFilterType>('all');
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilterType>('all');
+  const [templateCategoryFilter, setTemplateCategoryFilter] =
+    useState<TemplateCategoryFilterType>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   // Lightbox popup state
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [zoom, setZoom] = useState<number>(1);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Upload modal state
   const [showUploadModal, setShowUploadModal] = useState<boolean>(false);
@@ -78,13 +178,39 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isDragging, setIsDragging] = useState<boolean>(false);
 
+  // Template create / edit modal state
+  const [showTemplateModal, setShowTemplateModal] = useState<boolean>(false);
+  const [editingTemplate, setEditingTemplate] = useState<MediaItem | null>(null);
+  const [templateTitle, setTemplateTitle] = useState<string>('');
+  const [templateCategory, setTemplateCategory] = useState<TemplateCategory>('Promo');
+  const [templateText, setTemplateText] = useState<string>('');
+  const [templateImageMode, setTemplateImageMode] = useState<'upload' | 'link'>('upload');
+  const [templateImageFile, setTemplateImageFile] = useState<File | null>(null);
+  const [templateImageUrlInput, setTemplateImageUrlInput] = useState<string>('');
+  const [templateImageUrlError, setTemplateImageUrlError] = useState<boolean>(false);
+  const [templateImagePreview, setTemplateImagePreview] = useState<string>('');
+  const [templateRemoveImage, setTemplateRemoveImage] = useState<boolean>(false);
+  const [isSavingTemplate, setIsSavingTemplate] = useState<boolean>(false);
+
+  // Custom template categories state
+  const [storedTemplateCategories, setStoredTemplateCategories] =
+    useState<string[]>(TEMPLATE_CATEGORIES);
+  const [showAddCategoryInput, setShowAddCategoryInput] = useState<boolean>(false);
+  const [newCategoryName, setNewCategoryName] = useState<string>('');
+  const [isAddingCategory, setIsAddingCategory] = useState<boolean>(false);
+
+  // Brochure WhatsApp Contact Editor state
+  const [editingContactItem, setEditingContactItem] = useState<MediaItem | null>(null);
+
   // Toast feedback
   const [feedback, setFeedback] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const templateImageInputRef = useRef<HTMLInputElement | null>(null);
   const uploadTitleInputRef = useRef<HTMLInputElement | null>(null);
   const lightboxBackdropDownRef = useRef<boolean>(false);
+  const previewObjectUrlRef = useRef<string | null>(null);
 
-  // Inline rename & category edit state
+  // Inline rename & category edit state (for non-template media)
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState<string>('');
   const [editingCategory, setEditingCategory] = useState<MediaCategory>('Promo');
@@ -97,13 +223,27 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     }, 3000);
   };
 
+  const revokePreviewObjectUrl = () => {
+    if (previewObjectUrlRef.current) {
+      URL.revokeObjectURL(previewObjectUrlRef.current);
+      previewObjectUrlRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      revokePreviewObjectUrl();
+    };
+  }, []);
+
   useEffect(() => {
     let active = true;
 
-    loadAllMediaItems()
-      .then((loaded) => {
+    Promise.all([loadAllMediaItems(), loadTemplateCategories()])
+      .then(([loaded, loadedCategories]) => {
         if (!active) return;
         setItems(loaded);
+        setStoredTemplateCategories(loadedCategories);
         setLoading(false);
       })
       .catch((err) => {
@@ -128,6 +268,12 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     if (!isAdmin) {
       setShowUploadModal(false);
       setPendingFiles([]);
+      setEditingTemplate((prev) => {
+        if (prev) {
+          setShowTemplateModal(false);
+        }
+        return null;
+      });
       setEditingId(null);
       setEditingTitle('');
       setIsDragging(false);
@@ -140,22 +286,49 @@ export const MediaHub: React.FC<MediaHubProps> = ({
 
   const filteredItems = useMemo(() => {
     return kindScopedItems.filter((item) => {
+      if (kindFilter === 'template') {
+        const tplCat = normalizeTemplateCategory(item.category);
+        if (
+          templateCategoryFilter !== 'all' &&
+          tplCat.toLowerCase() !== templateCategoryFilter.toLowerCase()
+        ) {
+          return false;
+        }
+        if (searchQuery.trim()) {
+          const q = searchQuery.toLowerCase();
+          return (
+            item.title.toLowerCase().includes(q) ||
+            tplCat.toLowerCase().includes(q) ||
+            (item.templateText || '').toLowerCase().includes(q)
+          );
+        }
+        return true;
+      }
+
       const isVideo = item.kind === 'video';
-      const cat = isVideo ? 'Video' : normalizeMediaCategory(item.category, item.title);
+      const isTemplate = item.kind === 'template';
+      const cat = isVideo
+        ? 'Video'
+        : isTemplate
+          ? normalizeTemplateCategory(item.category)
+          : normalizeMediaCategory(item.category, item.title);
+
       if (categoryFilter !== 'all') {
         if (isVideo || cat !== categoryFilter) return false;
       }
+
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         return (
           item.title.toLowerCase().includes(q) ||
           cat.toLowerCase().includes(q) ||
-          item.fileName.toLowerCase().includes(q)
+          item.fileName.toLowerCase().includes(q) ||
+          (item.templateText || '').toLowerCase().includes(q)
         );
       }
       return true;
     });
-  }, [kindScopedItems, categoryFilter, searchQuery]);
+  }, [kindScopedItems, kindFilter, categoryFilter, templateCategoryFilter, searchQuery]);
 
   const activeItem = activeIndex !== null ? filteredItems[activeIndex] ?? null : null;
 
@@ -163,7 +336,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   useEffect(() => {
     if (activeIndex === null) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (editingId !== null) return;
+      if (editingId !== null || showTemplateModal) return;
       if (e.key === 'Escape') {
         setActiveIndex(null);
         setZoom(1);
@@ -179,7 +352,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeIndex, filteredItems.length, editingId]);
+  }, [activeIndex, filteredItems.length, editingId, showTemplateModal]);
 
   // Reliably focus upload title input after OS file dialog returns focus to window
   useEffect(() => {
@@ -215,20 +388,51 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       image: items.filter((i) => i.kind === 'image').length,
       video: items.filter((i) => i.kind === 'video').length,
       document: items.filter((i) => i.kind === 'document').length,
+      template: items.filter((i) => i.kind === 'template').length,
     };
   }, [items]);
 
   const categoryCounts = useMemo(() => {
     return {
       all: kindScopedItems.length,
-      Promo: kindScopedItems.filter(
-        (i) => i.kind !== 'video' && normalizeMediaCategory(i.category, i.title) === 'Promo'
-      ).length,
+      Promo: kindScopedItems.filter((i) => {
+        if (i.kind === 'video') return false;
+        if (i.kind === 'template') return normalizeTemplateCategory(i.category) === 'Promo';
+        return normalizeMediaCategory(i.category, i.title) === 'Promo';
+      }).length,
       Reguler: kindScopedItems.filter(
-        (i) => i.kind !== 'video' && normalizeMediaCategory(i.category, i.title) === 'Reguler'
+        (i) =>
+          i.kind !== 'video' &&
+          i.kind !== 'template' &&
+          normalizeMediaCategory(i.category, i.title) === 'Reguler'
       ).length,
     };
   }, [kindScopedItems]);
+
+  const allTemplateCategories = useMemo(() => {
+    const itemCategories = items
+      .filter((i) => i.kind === 'template')
+      .map((i) => normalizeTemplateCategory(i.category));
+    return mergeTemplateCategoryLists(
+      TEMPLATE_CATEGORIES,
+      storedTemplateCategories,
+      itemCategories
+    );
+  }, [items, storedTemplateCategories]);
+
+  const templateCategoryCounts = useMemo(() => {
+    const templates = items.filter((i) => i.kind === 'template');
+    const byCategory: Record<string, number> = {};
+    for (const cat of allTemplateCategories) {
+      byCategory[cat] = templates.filter(
+        (i) => normalizeTemplateCategory(i.category).toLowerCase() === cat.toLowerCase()
+      ).length;
+    }
+    return {
+      all: templates.length,
+      byCategory,
+    };
+  }, [items, allTemplateCategories]);
 
   const hasNonVideoPending = useMemo(
     () => pendingFiles.some((f) => detectMediaKind(f.type, f.name) !== 'video'),
@@ -286,9 +490,227 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     }
   };
 
+  const openCreateTemplateModal = () => {
+    revokePreviewObjectUrl();
+    setEditingTemplate(null);
+    setTemplateTitle('');
+    setTemplateCategory(
+      templateCategoryFilter !== 'all' ? templateCategoryFilter : 'Promo'
+    );
+    setTemplateText('');
+    setTemplateImageMode('upload');
+    setTemplateImageFile(null);
+    setTemplateImageUrlInput('');
+    setTemplateImageUrlError(false);
+    setTemplateImagePreview('');
+    setTemplateRemoveImage(false);
+    setShowAddCategoryInput(false);
+    setNewCategoryName('');
+    setShowTemplateModal(true);
+  };
+
+  const openEditTemplateModal = (item: MediaItem, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (!isAdmin) return;
+    revokePreviewObjectUrl();
+    setEditingTemplate(item);
+    setTemplateTitle(item.title);
+    setTemplateCategory(normalizeTemplateCategory(item.category));
+    setTemplateText(item.templateText || '');
+    const isExternalLink = Boolean(item.url && !item.storagePath);
+    setTemplateImageMode(isExternalLink ? 'link' : 'upload');
+    setTemplateImageFile(null);
+    setTemplateImageUrlInput(isExternalLink ? item.url : '');
+    setTemplateImageUrlError(false);
+    setTemplateImagePreview(item.url || '');
+    setTemplateRemoveImage(false);
+    setShowAddCategoryInput(false);
+    setNewCategoryName('');
+    setShowTemplateModal(true);
+  };
+
+  const closeTemplateModal = () => {
+    if (isSavingTemplate) return;
+    revokePreviewObjectUrl();
+    setShowTemplateModal(false);
+    setEditingTemplate(null);
+    setTemplateImageFile(null);
+    setTemplateImageUrlInput('');
+    setTemplateImageUrlError(false);
+    setTemplateImagePreview('');
+    setTemplateRemoveImage(false);
+    setShowAddCategoryInput(false);
+    setNewCategoryName('');
+  };
+
+  const handleAddTemplateCategory = async () => {
+    const trimmed = newCategoryName.trim().replace(/\s+/g, ' ');
+    if (!trimmed || isAddingCategory) return;
+
+    const existing = allTemplateCategories.find(
+      (cat) => cat.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (existing) {
+      setTemplateCategory(existing);
+      setShowAddCategoryInput(false);
+      setNewCategoryName('');
+      showFeedback(`Kategori "${existing}" dipilih.`);
+      return;
+    }
+
+    setIsAddingCategory(true);
+    try {
+      const { name, savedToDatabase } = await createTemplateCategory(trimmed);
+      setStoredTemplateCategories((prev) => mergeTemplateCategoryLists(prev, [name]));
+      setTemplateCategory(name);
+      setShowAddCategoryInput(false);
+      setNewCategoryName('');
+      showFeedback(
+        savedToDatabase
+          ? `Kategori "${name}" tersimpan ke database.`
+          : `Kategori "${name}" ditambahkan (jalankan SQL agar tersimpan ke database).`
+      );
+    } catch (err) {
+      showFeedback(err instanceof Error ? err.message : 'Gagal menambah kategori.');
+    } finally {
+      setIsAddingCategory(false);
+    }
+  };
+
+  const handleDeleteCustomCategory = async (cat: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (isDefaultTemplateCategory(cat) || isAddingCategory) return;
+    try {
+      await deleteTemplateCategory(cat);
+      setStoredTemplateCategories((prev) =>
+        prev.filter((c) => c.toLowerCase() !== cat.toLowerCase())
+      );
+      if (templateCategory.toLowerCase() === cat.toLowerCase()) {
+        setTemplateCategory('Promo');
+      }
+      if (templateCategoryFilter.toLowerCase() === cat.toLowerCase()) {
+        setTemplateCategoryFilter('all');
+      }
+      showFeedback(`Kategori "${cat}" dihapus.`);
+    } catch (err) {
+      showFeedback(err instanceof Error ? err.message : 'Gagal menghapus kategori.');
+    }
+  };
+
+  const handleTemplateImageChange = (file: File | null) => {
+    if (!file) return;
+    if (detectMediaKind(file.type, file.name) !== 'image') {
+      showFeedback('Pilih file gambar (JPG, PNG, WebP, atau GIF).');
+      return;
+    }
+    revokePreviewObjectUrl();
+    const objUrl = URL.createObjectURL(file);
+    previewObjectUrlRef.current = objUrl;
+    setTemplateImageMode('upload');
+    setTemplateImageFile(file);
+    setTemplateImageUrlInput('');
+    setTemplateImageUrlError(false);
+    setTemplateImagePreview(objUrl);
+    setTemplateRemoveImage(false);
+  };
+
+  const handleRemoveTemplateImage = () => {
+    revokePreviewObjectUrl();
+    setTemplateImageFile(null);
+    setTemplateImageUrlInput('');
+    setTemplateImageUrlError(false);
+    setTemplateImagePreview('');
+    setTemplateRemoveImage(true);
+  };
+
+  const handleSaveTemplate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSavingTemplate) return;
+    if (editingTemplate && !isAdmin) return;
+    if (!templateTitle.trim()) {
+      showFeedback('Judul template tidak boleh kosong.');
+      return;
+    }
+    if (!templateText.trim()) {
+      showFeedback('Isi teks template tidak boleh kosong.');
+      return;
+    }
+
+    const useLinkMode = templateImageMode === 'link';
+    const trimmedImageUrl = useLinkMode ? templateImageUrlInput.trim() : '';
+
+    setIsSavingTemplate(true);
+    try {
+      if (editingTemplate) {
+        const updated = await updateTemplateItem(editingTemplate, {
+          title: templateTitle,
+          category: templateCategory,
+          text: templateText,
+          newImageFile: useLinkMode ? null : templateImageFile,
+          imageUrl: useLinkMode ? trimmedImageUrl : undefined,
+          removeImage:
+            templateRemoveImage || (useLinkMode && !trimmedImageUrl && Boolean(editingTemplate.url)),
+        });
+        setItems((prev) => prev.map((it) => (it.id === updated.id ? updated : it)));
+        showFeedback('Template berhasil diperbarui.');
+      } else {
+        const created = await saveTemplateItem({
+          title: templateTitle,
+          category: templateCategory,
+          text: templateText,
+          imageFile: useLinkMode ? null : templateImageFile,
+          imageUrl: useLinkMode ? trimmedImageUrl : undefined,
+        });
+        setItems((prev) => [created, ...prev]);
+        setKindFilter('template');
+        showFeedback('Template baru berhasil disimpan.');
+      }
+      revokePreviewObjectUrl();
+      setShowTemplateModal(false);
+      setEditingTemplate(null);
+      setTemplateImageFile(null);
+      setTemplateImageUrlInput('');
+      setTemplateImageUrlError(false);
+      setTemplateImagePreview('');
+      setTemplateRemoveImage(false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal menyimpan template.';
+      showFeedback(msg);
+    } finally {
+      setIsSavingTemplate(false);
+    }
+  };
+
+  const handleCopyTemplateText = async (item: MediaItem, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const text = item.templateText || '';
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setCopiedId(item.id);
+    showFeedback(`Teks "${item.title}" disalin.`);
+    window.setTimeout(() => {
+      setCopiedId((prev) => (prev === item.id ? null : prev));
+    }, 2000);
+  };
+
   const handleStartRename = (item: MediaItem, e?: React.MouseEvent) => {
     e?.stopPropagation();
     if (!isAdmin) return;
+    if (item.kind === 'template') {
+      openEditTemplateModal(item, e);
+      return;
+    }
     setEditingId(item.id);
     setEditingTitle(item.title);
     setEditingCategory(normalizeMediaCategory(item.category, item.title));
@@ -359,8 +781,9 @@ export const MediaHub: React.FC<MediaHubProps> = ({
 
   const handleDownload = async (item: MediaItem, e?: React.MouseEvent) => {
     e?.stopPropagation();
+    if (!item.url) return;
     await downloadMediaItem(item);
-    showFeedback(`Mengunduh "${item.fileName}"...`);
+    showFeedback(`Mengunduh "${item.fileName || item.title}"...`);
   };
 
   const handleDrop = (e: React.DragEvent) => {
@@ -422,7 +845,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       )}
 
       {/* TOP BAR */}
-      <header className="shrink-0 flex items-center justify-between gap-3 px-4 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+      <header className="shrink-0 flex items-center justify-between gap-2 sm:gap-3 px-4 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
@@ -442,21 +865,21 @@ export const MediaHub: React.FC<MediaHubProps> = ({
             </h1>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate hidden xs:block">
               {isAdmin
-                ? 'Simpan brosur promo, gambar, video & dokumen siap kirim'
-                : 'Lihat dan unduh brosur promo, gambar, video & dokumen'}
+                ? 'Simpan brosur, gambar, video, dokumen & template siap kirim'
+                : 'Lihat, salin template, dan unduh brosur, video & dokumen'}
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          {isAdmin && (
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {kindFilter !== 'template' && isAdmin && (
             <button
               type="button"
               onClick={(e) => {
                 e.currentTarget.blur();
                 fileInputRef.current?.click();
               }}
-              className="min-h-[40px] px-3.5 sm:px-4 rounded-xl bg-orange-500 hover:bg-orange-400 active:scale-95 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition-all cursor-pointer whitespace-nowrap"
+              className="min-h-[40px] px-3 sm:px-4 rounded-xl bg-orange-500 hover:bg-orange-400 active:scale-95 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5 shadow-sm transition-all cursor-pointer whitespace-nowrap"
             >
               <Plus className="w-4 h-4 shrink-0" />
               <span>Upload Media</span>
@@ -491,7 +914,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       {/* FILTER & SEARCH BAR */}
       <div className="shrink-0 px-4 py-2.5 bg-white/80 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 space-y-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          {/* Primary segmented tabs: Semua / Gambar / Video / Dokumen */}
+          {/* Primary segmented tabs: Semua / Gambar / Video / Dokumen / Template */}
           <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 overflow-x-auto scrollbar-none">
             {(
               [
@@ -499,6 +922,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                 { key: 'image', label: 'Gambar', count: kindCounts.image },
                 { key: 'video', label: 'Video', count: kindCounts.video },
                 { key: 'document', label: 'Dokumen', count: kindCounts.document },
+                { key: 'template', label: 'Template', count: kindCounts.template },
               ] as const
             ).map((tab) => (
               <button
@@ -528,50 +952,93 @@ export const MediaHub: React.FC<MediaHubProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari brosur atau video..."
+              placeholder={
+                kindFilter === 'template'
+                  ? 'Cari template promo, tagihan...'
+                  : 'Cari brosur, video, atau template...'
+              }
               className="w-full pl-9 pr-3 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
             />
           </div>
         </div>
 
-        {/* Sub-filter row: Semua / Promo / Reguler (hidden on Video tab because videos are uncategorized) */}
-        {kindFilter !== 'video' && (
+        {/* Sub-filter row */}
+        {kindFilter === 'template' ? (
           <div className="flex items-center gap-2 overflow-x-auto scrollbar-none">
             <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
               Kategori:
             </span>
             <div className="flex items-center gap-1.5">
-              {(
-                [
-                  { key: 'all', label: 'Semua', count: categoryCounts.all },
-                  { key: 'Promo', label: 'Promo', count: categoryCounts.Promo },
-                  { key: 'Reguler', label: 'Reguler', count: categoryCounts.Reguler },
-                ] as const
-              ).map((sub) => {
-                const isActive = categoryFilter === sub.key;
-                const activeStyle =
-                  sub.key === 'Promo'
-                    ? 'bg-orange-500 text-slate-950 border-orange-500'
-                    : sub.key === 'Reguler'
-                      ? 'bg-blue-600 text-white border-blue-600'
-                      : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 border-slate-900 dark:border-slate-100';
+              <button
+                type="button"
+                onClick={() => setTemplateCategoryFilter('all')}
+                className={`px-3 py-1 rounded-lg text-[11px] font-bold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  templateCategoryFilter === 'all'
+                    ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 border-slate-900 dark:border-slate-100'
+                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                }`}
+              >
+                Semua ({templateCategoryCounts.all})
+              </button>
+              {allTemplateCategories.map((cat) => {
+                const isActive = templateCategoryFilter.toLowerCase() === cat.toLowerCase();
+                const count = templateCategoryCounts.byCategory[cat] ?? 0;
                 return (
                   <button
-                    key={sub.key}
+                    key={cat}
                     type="button"
-                    onClick={() => setCategoryFilter(sub.key)}
+                    onClick={() => setTemplateCategoryFilter(cat)}
                     className={`px-3 py-1 rounded-lg text-[11px] font-bold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                       isActive
-                        ? activeStyle
+                        ? getTemplateCategoryColor(cat).activeBtn
                         : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
                     }`}
                   >
-                    {sub.label} ({sub.count})
+                    {cat} ({count})
                   </button>
                 );
               })}
             </div>
           </div>
+        ) : (
+          kindFilter !== 'video' && (
+            <div className="flex items-center gap-2 overflow-x-auto scrollbar-none">
+              <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+                Kategori:
+              </span>
+              <div className="flex items-center gap-1.5">
+                {(
+                  [
+                    { key: 'all', label: 'Semua', count: categoryCounts.all },
+                    { key: 'Promo', label: 'Promo', count: categoryCounts.Promo },
+                    { key: 'Reguler', label: 'Reguler', count: categoryCounts.Reguler },
+                  ] as const
+                ).map((sub) => {
+                  const isActive = categoryFilter === sub.key;
+                  const activeStyle =
+                    sub.key === 'Promo'
+                      ? 'bg-orange-500 text-slate-950 border-orange-500'
+                      : sub.key === 'Reguler'
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 border-slate-900 dark:border-slate-100';
+                  return (
+                    <button
+                      key={sub.key}
+                      type="button"
+                      onClick={() => setCategoryFilter(sub.key)}
+                      className={`px-3 py-1 rounded-lg text-[11px] font-bold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                        isActive
+                          ? activeStyle
+                          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                      }`}
+                    >
+                      {sub.label} ({sub.count})
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )
         )}
       </div>
 
@@ -583,222 +1050,387 @@ export const MediaHub: React.FC<MediaHubProps> = ({
           </div>
         ) : filteredItems.length === 0 ? (
           <div className="h-full min-h-[260px] flex flex-col items-center justify-center text-center gap-3 p-6 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-800 bg-white/60 dark:bg-slate-900/40">
-            <FolderOpen className="w-10 h-10 text-slate-400" />
+            {kindFilter === 'template' ? (
+              <MessageSquareText className="w-10 h-10 text-slate-400" />
+            ) : (
+              <FolderOpen className="w-10 h-10 text-slate-400" />
+            )}
             <div className="space-y-1">
               <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
-                Belum ada media di kategori ini
+                {kindFilter === 'template'
+                  ? 'Belum ada template di kategori ini'
+                  : 'Belum ada media di kategori ini'}
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm">
-                {isAdmin
-                  ? 'Upload gambar brosur promo, video pendek, atau file PDF agar selalu siap diunduh dan dibagikan ke pelanggan.'
-                  : 'Belum ada media yang tersedia di kategori ini.'}
+                {kindFilter === 'template'
+                  ? 'Tambahkan template teks promo, pengingat tagihan, atau follow up—bisa dilengkapi gambar upload atau link agar siap salin dan kirim.'
+                  : isAdmin
+                    ? 'Upload gambar brosur promo, video pendek, atau file PDF agar selalu siap diunduh dan dibagikan ke pelanggan.'
+                    : 'Belum ada media yang tersedia di kategori ini.'}
               </p>
             </div>
-            {isAdmin && (
+            {(kindFilter === 'template' || isAdmin) && (
               <div className="flex items-center gap-2 mt-1">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    fileInputRef.current?.click();
-                  }}
-                  className="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Upload className="w-4 h-4" />
-                  <span>Upload Media</span>
-                </button>
+                {kindFilter === 'template' ? (
+                  <button
+                    type="button"
+                    onClick={openCreateTemplateModal}
+                    className="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Tambah Template Baru</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      fileInputRef.current?.click();
+                    }}
+                    className="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>Upload Media</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
         ) : (
           <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-            {filteredItems.map((item, idx) => (
-              <article
-                key={item.id}
-                onClick={() => {
-                  setActiveIndex(idx);
-                  setZoom(1);
-                }}
-                className="group rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs hover:shadow-md hover:border-orange-400/60 transition-all cursor-pointer flex flex-col"
-              >
-                {/* Thumbnail Preview */}
-                <div className="relative aspect-[4/3] bg-slate-100 dark:bg-slate-950 overflow-hidden">
-                  {item.kind === 'image' ? (
-                    <img
-                      src={item.url}
-                      alt={item.title}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                  ) : item.kind === 'video' ? (
-                    <div className="relative w-full h-full bg-slate-900 flex items-center justify-center">
-                      <video
+            {filteredItems.map((item, idx) => {
+              const isTemplate = item.kind === 'template';
+              const tplCat = isTemplate ? normalizeTemplateCategory(item.category) : null;
+              const tplColors = tplCat ? getTemplateCategoryColor(tplCat) : null;
+
+              return (
+                <article
+                  key={item.id}
+                  onClick={() => {
+                    setActiveIndex(idx);
+                    setZoom(1);
+                  }}
+                  className="group rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs hover:shadow-md hover:border-orange-400/60 transition-all cursor-pointer flex flex-col"
+                >
+                  {/* Thumbnail Preview */}
+                  <div className="relative aspect-[4/3] bg-slate-100 dark:bg-slate-950 overflow-hidden">
+                    {isTemplate ? (
+                      item.url ? (
+                        <img
+                          src={item.url}
+                          alt={item.title}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col bg-gradient-to-br from-slate-50 via-white to-slate-100 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950">
+                          <div className={`h-1.5 w-full shrink-0 ${tplColors?.bar || 'bg-orange-500'}`} />
+                          <div className="flex-1 p-3.5 flex flex-col gap-2 overflow-hidden">
+                            <div className="flex items-center gap-1.5 text-[11px] font-bold">
+                              <MessageSquareText
+                                className={`w-3.5 h-3.5 shrink-0 ${tplColors?.text || 'text-orange-500'}`}
+                              />
+                              <span className={tplColors?.text || 'text-orange-600'}>
+                                Template {tplCat}
+                              </span>
+                            </div>
+                            <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300 whitespace-pre-line line-clamp-5 break-words">
+                              {item.templateText}
+                            </p>
+                          </div>
+                        </div>
+                      )
+                    ) : item.kind === 'image' ? (
+                      <img
                         src={item.url}
-                        muted
-                        playsInline
-                        preload="metadata"
-                        className="w-full h-full object-cover opacity-85"
+                        alt={item.title}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent flex items-center justify-center">
-                        <div className="w-12 h-12 rounded-full bg-white/90 text-slate-950 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
-                          <Play className="w-5 h-5 fill-slate-950 ml-0.5" />
+                    ) : item.kind === 'video' ? (
+                      <div className="relative w-full h-full bg-slate-900 flex items-center justify-center">
+                        <video
+                          src={item.url}
+                          muted
+                          playsInline
+                          preload="metadata"
+                          className="w-full h-full object-cover opacity-85"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent flex items-center justify-center">
+                          <div className="w-12 h-12 rounded-full bg-white/90 text-slate-950 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
+                            <Play className="w-5 h-5 fill-slate-950 ml-0.5" />
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-100 to-slate-200 dark:from-slate-800 dark:to-slate-900 p-4">
-                      <FileText className="w-10 h-10 text-orange-500" />
-                      <span className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-300 uppercase">
-                        {item.fileName.split('.').pop() || 'FILE'}
-                      </span>
-                    </div>
-                  )}
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-100 to-slate-200 dark:from-slate-800 dark:to-slate-900 p-4">
+                        <FileText className="w-10 h-10 text-orange-500" />
+                        <span className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-300 uppercase">
+                          {item.fileName.split('.').pop() || 'FILE'}
+                        </span>
+                      </div>
+                    )}
 
-                  {/* Hover scrim hint */}
-                  <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/75 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-between text-white text-[11px] font-semibold">
-                    <span>Klik untuk perbesar</span>
-                    <ZoomIn className="w-4 h-4" />
+                    {/* Hover scrim hint */}
+                    <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/75 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-between text-white text-[11px] font-semibold">
+                      <span>{isTemplate ? 'Klik untuk lihat lengkap' : 'Klik untuk perbesar'}</span>
+                      <ZoomIn className="w-4 h-4" />
+                    </div>
                   </div>
-                </div>
 
-                {/* Details + Actions */}
-                <div className="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
-                  <div className="min-w-0">
-                    {isAdmin && editingId === item.id ? (
-                      <form
-                        onSubmit={(e) => handleSaveRename(item, e)}
-                        onClick={(e) => e.stopPropagation()}
-                        className="space-y-2"
-                      >
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="text"
-                            autoFocus
-                            maxLength={200}
-                            value={editingTitle}
-                            onChange={(e) => setEditingTitle(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Escape') {
-                                e.stopPropagation();
-                                handleCancelRename();
+                  {/* Details + Actions */}
+                  <div className="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
+                    <div className="min-w-0">
+                      {!isTemplate && isAdmin && editingId === item.id ? (
+                        <form
+                          onSubmit={(e) => handleSaveRename(item, e)}
+                          onClick={(e) => e.stopPropagation()}
+                          className="space-y-2"
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              autoFocus
+                              maxLength={200}
+                              value={editingTitle}
+                              onChange={(e) => setEditingTitle(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Escape') {
+                                  e.stopPropagation();
+                                  handleCancelRename();
+                                }
+                              }}
+                              disabled={isRenaming}
+                              className="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-orange-400 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+                              placeholder="Nama judul media..."
+                            />
+                            <button
+                              type="submit"
+                              disabled={isRenaming || !editingTitle.trim()}
+                              className="p-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white disabled:opacity-50 transition-colors cursor-pointer shrink-0"
+                              title="Simpan perubahan"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleCancelRename}
+                              disabled={isRenaming}
+                              className="p-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer shrink-0"
+                              title="Batal"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          {item.kind !== 'video' && (
+                            <div className="grid grid-cols-2 gap-1.5">
+                              {MEDIA_CATEGORIES.map((cat) => (
+                                <button
+                                  key={cat}
+                                  type="button"
+                                  onClick={() => setEditingCategory(cat)}
+                                  className={`py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                                    editingCategory === cat
+                                      ? 'bg-orange-500 text-slate-950 border-orange-500'
+                                      : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                  }`}
+                                >
+                                  {cat}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </form>
+                      ) : (
+                        <div className="flex items-start justify-between gap-1.5">
+                          <h2
+                            className="text-xs font-bold leading-snug text-slate-900 dark:text-white line-clamp-2 min-h-[2.2rem] break-words"
+                            title={item.title}
+                          >
+                            {item.title}
+                          </h2>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleStartRename(item, e)}
+                              className="p-1 -mt-0.5 rounded-lg text-slate-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-950/40 transition-colors cursor-pointer shrink-0"
+                              title={
+                                isTemplate
+                                  ? 'Edit template'
+                                  : item.kind === 'video'
+                                    ? 'Edit judul'
+                                    : 'Edit judul & kategori'
                               }
-                            }}
-                            disabled={isRenaming}
-                            className="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-orange-400 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40"
-                            placeholder="Nama judul media..."
-                          />
-                          <button
-                            type="submit"
-                            disabled={isRenaming || !editingTitle.trim()}
-                            className="p-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white disabled:opacity-50 transition-colors cursor-pointer shrink-0"
-                            title="Simpan perubahan"
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleCancelRename}
-                            disabled={isRenaming}
-                            className="p-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors cursor-pointer shrink-0"
-                            title="Batal"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                         </div>
-                        {item.kind !== 'video' && (
-                          <div className="grid grid-cols-2 gap-1.5">
-                            {MEDIA_CATEGORIES.map((cat) => (
-                              <button
-                                key={cat}
-                                type="button"
-                                onClick={() => setEditingCategory(cat)}
-                                className={`py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                                  editingCategory === cat
-                                    ? 'bg-orange-500 text-slate-950 border-orange-500'
-                                    : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      )}
+
+                      {isTemplate && item.url && item.templateText && (
+                        <p className="mt-1 text-[11px] leading-snug text-slate-600 dark:text-slate-400 line-clamp-2 whitespace-pre-line break-words">
+                          {item.templateText}
+                        </p>
+                      )}
+
+                      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {isTemplate ? (
+                          <>
+                            <span className={`font-semibold ${tplColors?.text || 'text-orange-600'}`}>
+                              {tplCat}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span>{item.url ? 'Teks + Gambar' : 'Teks'}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{formatDateShort(item.createdAt)}</span>
+                          </>
+                        ) : (
+                          <>
+                            {item.kind === 'video' ? (
+                              <span className="font-semibold text-slate-600 dark:text-slate-300">
+                                Video
+                              </span>
+                            ) : (
+                              <span
+                                className={`font-semibold ${
+                                  normalizeMediaCategory(item.category, item.title) === 'Promo'
+                                    ? 'text-orange-600 dark:text-orange-400'
+                                    : 'text-blue-600 dark:text-blue-400'
                                 }`}
                               >
-                                {cat}
-                              </button>
-                            ))}
-                          </div>
+                                {normalizeMediaCategory(item.category, item.title)}
+                              </span>
+                            )}
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">{formatFileSize(item.size)}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{formatDateShort(item.createdAt)}</span>
+                          </>
                         )}
-                      </form>
-                    ) : (
-                      <div className="flex items-start justify-between gap-1.5">
-                        <h2
-                          className="text-xs font-bold leading-snug text-slate-900 dark:text-white line-clamp-2 min-h-[2.2rem] break-words"
-                          title={item.title}
+                      </div>
+                    </div>
+
+                    {isTemplate ? (
+                      <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <button
+                          type="button"
+                          onClick={(e) => handleCopyTemplateText(item, e)}
+                          className={`flex-1 min-h-[38px] px-2.5 py-1.5 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                            copiedId === item.id
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-slate-900 dark:bg-orange-500 hover:bg-slate-800 dark:hover:bg-orange-400 text-white dark:text-slate-950'
+                          }`}
                         >
-                          {item.title}
-                        </h2>
+                          {copiedId === item.id ? (
+                            <Check className="w-3.5 h-3.5 shrink-0" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                          <span>{copiedId === item.id ? 'Tersalin' : 'Salin Teks'}</span>
+                        </button>
+
+                        <a
+                          href={`https://wa.me/?text=${encodeURIComponent(item.templateText || '')}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="min-h-[38px] min-w-[38px] rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-400 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                          title="Kirim teks ke WhatsApp"
+                          aria-label="Kirim teks ke WhatsApp"
+                        >
+                          <Send className="w-4 h-4" />
+                        </a>
+
+                        {item.url && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleDownload(item, e)}
+                            className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                            title="Download gambar template"
+                            aria-label="Download gambar template"
+                          >
+                            <Download className="w-4 h-4" />
+                          </button>
+                        )}
+
                         {isAdmin && (
                           <button
                             type="button"
-                            onClick={(e) => handleStartRename(item, e)}
-                            className="p-1 -mt-0.5 rounded-lg text-slate-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-950/40 transition-colors cursor-pointer shrink-0"
-                            title={item.kind === 'video' ? 'Edit judul' : 'Edit judul & kategori'}
+                            onClick={(e) => handleDelete(item, e)}
+                            className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                            title="Hapus template"
                           >
-                            <Pencil className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                        {item.kind === 'image' && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingContactItem(item);
+                            }}
+                            className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                            title="Tambah nama & nomor WA ke brosur"
+                          >
+                            <Phone className="w-3.5 h-3.5 shrink-0" />
+                            <span>Edit WA</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => handleDownload(item, e)}
+                          className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-orange-500 hover:bg-slate-800 dark:hover:bg-orange-400 text-white dark:text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5 shrink-0" />
+                          <span>Download</span>
+                        </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={(e) => handleDelete(item, e)}
+                            className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                            title="Hapus media"
+                          >
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         )}
                       </div>
                     )}
-                    <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                      {item.kind === 'video' ? (
-                        <span className="font-semibold text-slate-600 dark:text-slate-300">
-                          Video
-                        </span>
-                      ) : (
-                        <span
-                          className={`font-semibold ${
-                            normalizeMediaCategory(item.category, item.title) === 'Promo'
-                              ? 'text-orange-600 dark:text-orange-400'
-                              : 'text-blue-600 dark:text-blue-400'
-                          }`}
-                        >
-                          {normalizeMediaCategory(item.category, item.title)}
-                        </span>
-                      )}
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">{formatFileSize(item.size)}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{formatDateShort(item.createdAt)}</span>
-                    </div>
                   </div>
-
-                  <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                    <button
-                      type="button"
-                      onClick={(e) => handleDownload(item, e)}
-                      className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-orange-500 hover:bg-slate-800 dark:hover:bg-orange-400 text-white dark:text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5 shrink-0" />
-                      <span>Download</span>
-                    </button>
-                    {isAdmin && (
-                      <button
-                        type="button"
-                        onClick={(e) => handleDelete(item, e)}
-                        className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 flex items-center justify-center transition-colors cursor-pointer"
-                        title="Hapus media"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
+            {kindFilter === 'template' && (
+              <button
+                type="button"
+                onClick={openCreateTemplateModal}
+                className="min-h-[220px] rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-orange-500 dark:hover:border-orange-400 bg-white/60 dark:bg-slate-900/40 hover:bg-orange-500/5 flex flex-col items-center justify-center gap-2.5 p-5 text-center transition-all cursor-pointer group"
+              >
+                <span className="w-11 h-11 rounded-xl bg-orange-500 group-hover:bg-orange-400 text-slate-950 flex items-center justify-center shadow-xs transition-transform group-hover:scale-105">
+                  <Plus className="w-5 h-5" />
+                </span>
+                <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                  Tambah Template Baru
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[180px]">
+                  Tulis teks promo, tagihan, atau follow up + gambar
+                </span>
+              </button>
+            )}
           </div>
         )}
       </div>
 
       {/* TOAST FEEDBACK */}
       {feedback && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-xs font-bold shadow-xl flex items-center gap-2">
+        <div className="fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-[70] px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-xs font-bold shadow-xl flex items-center gap-2 whitespace-nowrap max-w-[90vw]">
           <Check className="w-4 h-4 text-emerald-400 dark:text-emerald-600 shrink-0" />
-          <span>{feedback}</span>
+          <span className="truncate">{feedback}</span>
         </div>
       )}
 
@@ -949,7 +1581,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
             className="shrink-0 flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10 text-white"
           >
             <div className="min-w-0 flex-1 max-w-xl">
-              {isAdmin && editingId === activeItem.id ? (
+              {activeItem.kind !== 'template' && isAdmin && editingId === activeItem.id ? (
                 <form
                   onSubmit={(e) => handleSaveRename(activeItem, e)}
                   className="flex flex-wrap items-center gap-1.5"
@@ -1014,7 +1646,13 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                       type="button"
                       onClick={(e) => handleStartRename(activeItem, e)}
                       className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/80 hover:text-white transition-colors cursor-pointer shrink-0"
-                      title={activeItem.kind === 'video' ? 'Edit judul' : 'Edit judul & kategori'}
+                      title={
+                        activeItem.kind === 'template'
+                          ? 'Edit template'
+                          : activeItem.kind === 'video'
+                            ? 'Edit judul'
+                            : 'Edit judul & kategori'
+                      }
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
@@ -1022,23 +1660,42 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                 </div>
               )}
               <div className="flex items-center gap-2 text-xs text-white/70 mt-0.5">
-                {activeItem.kind === 'video' ? (
-                  <span className="font-semibold text-white/90">Video</span>
+                {activeItem.kind === 'template' ? (
+                  <>
+                    <span
+                      className={`font-semibold ${
+                        getTemplateCategoryColor(normalizeTemplateCategory(activeItem.category))
+                          .lightText
+                      }`}
+                    >
+                      Template {normalizeTemplateCategory(activeItem.category)}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>{activeItem.url ? 'Teks + Gambar' : 'Teks'}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{formatDateShort(activeItem.createdAt)}</span>
+                  </>
                 ) : (
-                  <span
-                    className={`font-semibold ${
-                      normalizeMediaCategory(activeItem.category, activeItem.title) === 'Promo'
-                        ? 'text-orange-300'
-                        : 'text-sky-300'
-                    }`}
-                  >
-                    {normalizeMediaCategory(activeItem.category, activeItem.title)}
-                  </span>
+                  <>
+                    {activeItem.kind === 'video' ? (
+                      <span className="font-semibold text-white/90">Video</span>
+                    ) : (
+                      <span
+                        className={`font-semibold ${
+                          normalizeMediaCategory(activeItem.category, activeItem.title) === 'Promo'
+                            ? 'text-orange-300'
+                            : 'text-sky-300'
+                        }`}
+                      >
+                        {normalizeMediaCategory(activeItem.category, activeItem.title)}
+                      </span>
+                    )}
+                    <span aria-hidden="true">·</span>
+                    <span className="tabular-nums">{formatFileSize(activeItem.size)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{formatDateShort(activeItem.createdAt)}</span>
+                  </>
                 )}
-                <span aria-hidden="true">·</span>
-                <span className="tabular-nums">{formatFileSize(activeItem.size)}</span>
-                <span aria-hidden="true">·</span>
-                <span>{formatDateShort(activeItem.createdAt)}</span>
               </div>
             </div>
 
@@ -1077,14 +1734,62 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={(e) => handleDownload(activeItem, e)}
-                className="min-h-[40px] px-4 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer"
-              >
-                <Download className="w-4 h-4 shrink-0" />
-                <span>Download</span>
-              </button>
+              {activeItem.kind === 'template' ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={(e) => handleCopyTemplateText(activeItem, e)}
+                    className={`min-h-[40px] px-3.5 sm:px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer transition-colors ${
+                      copiedId === activeItem.id
+                        ? 'bg-emerald-500 text-slate-950'
+                        : 'bg-orange-500 hover:bg-orange-400 text-slate-950'
+                    }`}
+                  >
+                    {copiedId === activeItem.id ? (
+                      <Check className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <Copy className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>{copiedId === activeItem.id ? 'Tersalin!' : 'Salin Teks'}</span>
+                  </button>
+                  {activeItem.url && (
+                    <button
+                      type="button"
+                      onClick={(e) => handleDownload(activeItem, e)}
+                      className="min-h-[40px] px-3 sm:px-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer"
+                      title="Download gambar template"
+                    >
+                      <Download className="w-4 h-4 shrink-0" />
+                      <span className="hidden sm:inline">Gambar</span>
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  {activeItem.kind === 'image' && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingContactItem(activeItem);
+                      }}
+                      className="min-h-[40px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer"
+                      title="Tambah nama & nomor WA ke brosur"
+                    >
+                      <Phone className="w-4 h-4 shrink-0" />
+                      <span>Edit WA</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={(e) => handleDownload(activeItem, e)}
+                    className="min-h-[40px] px-4 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>Download</span>
+                  </button>
+                </>
+              )}
 
               <button
                 type="button"
@@ -1139,9 +1844,70 @@ export const MediaHub: React.FC<MediaHubProps> = ({
 
             <div
               onClick={(e) => e.stopPropagation()}
-              className="max-w-full max-h-full flex items-center justify-center"
+              className="max-w-full max-h-full flex items-center justify-center w-full"
             >
-              {activeItem.kind === 'image' ? (
+              {activeItem.kind === 'template' ? (
+                <div className="w-full max-w-2xl max-h-[78vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 shadow-2xl text-slate-900 dark:text-slate-100 overflow-hidden flex flex-col">
+                  {activeItem.url && (
+                    <div className="relative bg-slate-950 flex items-center justify-center max-h-[40vh] overflow-hidden border-b border-slate-200 dark:border-slate-800">
+                      <img
+                        src={activeItem.url}
+                        alt={activeItem.title}
+                        referrerPolicy="no-referrer"
+                        className="max-h-[40vh] w-auto object-contain"
+                      />
+                    </div>
+                  )}
+
+                  <div className="p-4 sm:p-6 space-y-4 overflow-y-auto">
+                    <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-4">
+                      <p className="text-sm leading-relaxed whitespace-pre-wrap break-words select-all text-slate-800 dark:text-slate-100">
+                        {activeItem.templateText}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={(e) => handleCopyTemplateText(activeItem, e)}
+                        className={`flex-1 min-w-[140px] min-h-[42px] px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer ${
+                          copiedId === activeItem.id
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-orange-500 hover:bg-orange-400 text-slate-950'
+                        }`}
+                      >
+                        {copiedId === activeItem.id ? (
+                          <Check className="w-4 h-4 shrink-0" />
+                        ) : (
+                          <Copy className="w-4 h-4 shrink-0" />
+                        )}
+                        <span>{copiedId === activeItem.id ? 'Teks Tersalin!' : 'Salin Teks'}</span>
+                      </button>
+
+                      <a
+                        href={`https://wa.me/?text=${encodeURIComponent(activeItem.templateText || '')}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[42px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      >
+                        <Send className="w-4 h-4 shrink-0" />
+                        <span>Kirim WA</span>
+                      </a>
+
+                      {activeItem.url && (
+                        <button
+                          type="button"
+                          onClick={(e) => handleDownload(activeItem, e)}
+                          className="min-h-[42px] px-4 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        >
+                          <Download className="w-4 h-4 shrink-0" />
+                          <span>Download Gambar</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : activeItem.kind === 'image' ? (
                 <img
                   src={activeItem.url}
                   alt={activeItem.title}
@@ -1186,6 +1952,376 @@ export const MediaHub: React.FC<MediaHubProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* CREATE / EDIT TEMPLATE MODAL */}
+      {showTemplateModal && (isAdmin || !editingTemplate) && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={editingTemplate ? 'Edit Template' : 'Tambah Template Baru'}
+          onClick={closeTemplateModal}
+          className="fixed inset-0 z-[60] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
+        >
+          <form
+            onSubmit={handleSaveTemplate}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg max-h-[90dvh] flex flex-col rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
+          >
+            <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <MessageSquareText className="w-5 h-5 text-orange-500 shrink-0" />
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                  {editingTemplate ? 'Edit Template' : 'Tambah Template Baru'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={isSavingTemplate}
+                onClick={closeTemplateModal}
+                className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer disabled:opacity-50"
+                aria-label="Tutup"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-4">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="template-title-input"
+                  className="block text-xs font-semibold text-slate-600 dark:text-slate-300"
+                >
+                  Judul Template
+                </label>
+                <input
+                  id="template-title-input"
+                  type="text"
+                  autoFocus
+                  required
+                  maxLength={200}
+                  value={templateTitle}
+                  onChange={(e) => setTemplateTitle(e.target.value)}
+                  disabled={isSavingTemplate}
+                  placeholder="Contoh: Promo Internet 100 Mbps / Pengingat Tagihan"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  Kategori
+                </span>
+
+                <div className="flex flex-wrap gap-2">
+                  {allTemplateCategories.map((cat) => {
+                    const isSelected = templateCategory.toLowerCase() === cat.toLowerCase();
+                    const isCustom = !isDefaultTemplateCategory(cat);
+                    return (
+                      <div key={cat} className="relative inline-flex items-center">
+                        <button
+                          type="button"
+                          disabled={isSavingTemplate}
+                          onClick={() => setTemplateCategory(cat)}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                            isCustom && isAdmin ? 'pr-7' : ''
+                          } ${
+                            isSelected
+                              ? getTemplateCategoryColor(cat).activeBtn
+                              : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                        {isCustom && isAdmin && (
+                          <button
+                            type="button"
+                            disabled={isSavingTemplate || isAddingCategory}
+                            onClick={(e) => handleDeleteCustomCategory(cat, e)}
+                            title={`Hapus kategori ${cat}`}
+                            aria-label={`Hapus kategori ${cat}`}
+                            className={`absolute right-1.5 p-0.5 rounded-md transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'text-current/80 hover:bg-black/15'
+                                : 'text-slate-400 hover:text-rose-500 hover:bg-rose-500/10'
+                            }`}
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {!showAddCategoryInput && (
+                    <button
+                      type="button"
+                      disabled={isSavingTemplate}
+                      onClick={() => {
+                        setShowAddCategoryInput(true);
+                        setNewCategoryName('');
+                      }}
+                      className="px-3 py-2 rounded-xl text-xs font-bold border border-dashed border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:border-orange-500 hover:text-orange-600 dark:hover:text-orange-400 hover:bg-orange-500/5 transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Baru</span>
+                    </button>
+                  )}
+                </div>
+
+                {showAddCategoryInput && (
+                  <div className="flex items-center gap-1.5 pt-0.5">
+                    <input
+                      type="text"
+                      autoFocus
+                      maxLength={50}
+                      value={newCategoryName}
+                      onChange={(e) => setNewCategoryName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddTemplateCategory();
+                        } else if (e.key === 'Escape') {
+                          e.preventDefault();
+                          setShowAddCategoryInput(false);
+                          setNewCategoryName('');
+                        }
+                      }}
+                      disabled={isAddingCategory || isSavingTemplate}
+                      placeholder="Nama kategori baru (misal: Gangguan, Pemasangan...)"
+                      className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-orange-400 dark:border-orange-500/70 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+                    />
+                    <button
+                      type="button"
+                      disabled={isAddingCategory || isSavingTemplate || !newCategoryName.trim()}
+                      onClick={handleAddTemplateCategory}
+                      className="px-3 py-2 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>{isAddingCategory ? '...' : 'Simpan'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isAddingCategory}
+                      onClick={() => {
+                        setShowAddCategoryInput(false);
+                        setNewCategoryName('');
+                      }}
+                      className="p-2 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer shrink-0"
+                      title="Batal"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="template-body-input"
+                    className="block text-xs font-semibold text-slate-600 dark:text-slate-300"
+                  >
+                    Isi Teks Template
+                  </label>
+                  <span className="text-[11px] text-slate-400 tabular-nums">
+                    {templateText.length} karakter
+                  </span>
+                </div>
+                <textarea
+                  id="template-body-input"
+                  rows={6}
+                  required
+                  value={templateText}
+                  onChange={(e) => setTemplateText(e.target.value)}
+                  disabled={isSavingTemplate}
+                  placeholder={
+                    'Halo Kak, ada promo spesial Oxygen bulan ini...\n\nAtau tulis format pengingat tagihan, follow up pelanggan, dll.'
+                  }
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm leading-relaxed text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40 resize-y"
+                />
+              </div>
+
+              {/* Optional Image Attachment: Upload File OR Link URL */}
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    Gambar Pendukung (Opsional)
+                  </span>
+                  <div className="flex items-center gap-1 p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                    <button
+                      type="button"
+                      disabled={isSavingTemplate}
+                      onClick={() => {
+                        setTemplateImageMode('upload');
+                        setTemplateImageUrlError(false);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
+                        templateImageMode === 'upload'
+                          ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-2xs'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      <Upload className="w-3 h-3" />
+                      <span>Upload</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSavingTemplate}
+                      onClick={() => {
+                        setTemplateImageMode('link');
+                        setTemplateImageUrlError(false);
+                      }}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer ${
+                        templateImageMode === 'link'
+                          ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-2xs'
+                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                      }`}
+                    >
+                      <Link2 className="w-3 h-3" />
+                      <span>Link URL</span>
+                    </button>
+                  </div>
+                </div>
+
+                <input
+                  ref={templateImageInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                  onChange={(e) => {
+                    handleTemplateImageChange(e.target.files?.[0] || null);
+                    e.target.value = '';
+                  }}
+                  className="hidden"
+                />
+
+                {templateImageMode === 'link' ? (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1">
+                        <Link2 className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                        <input
+                          type="url"
+                          value={templateImageUrlInput}
+                          onChange={(e) => {
+                            setTemplateImageUrlInput(e.target.value);
+                            setTemplateImageUrlError(false);
+                            setTemplateRemoveImage(false);
+                          }}
+                          disabled={isSavingTemplate}
+                          placeholder="https://i.imgur.com/contoh-brosur.jpg"
+                          className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+                        />
+                      </div>
+                      {templateImageUrlInput.trim() && (
+                        <button
+                          type="button"
+                          disabled={isSavingTemplate}
+                          onClick={handleRemoveTemplateImage}
+                          className="p-2.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 cursor-pointer shrink-0"
+                          title="Hapus link gambar"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+
+                    {templateImageUrlInput.trim() && (
+                      <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 overflow-hidden">
+                        {templateImageUrlError ? (
+                          <div className="p-4 text-center text-xs text-rose-500">
+                            Preview gambar tidak dapat dimuat dari link tersebut. Pastikan link mengarah langsung ke file gambar (JPG/PNG/WebP).
+                          </div>
+                        ) : (
+                          <div className="relative aspect-[16/9] bg-slate-900/5 dark:bg-slate-950 flex items-center justify-center overflow-hidden">
+                            <img
+                              src={templateImageUrlInput.trim()}
+                              alt="Preview link gambar template"
+                              referrerPolicy="no-referrer"
+                              onError={() => setTemplateImageUrlError(true)}
+                              className="w-full h-full object-contain"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ) : templateImagePreview ? (
+                  <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 overflow-hidden">
+                    <div className="relative aspect-[16/9] bg-slate-900/5 dark:bg-slate-950 flex items-center justify-center overflow-hidden">
+                      <img
+                        src={templateImagePreview}
+                        alt="Preview gambar template"
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2 p-2.5 border-t border-slate-200 dark:border-slate-800">
+                      <button
+                        type="button"
+                        disabled={isSavingTemplate}
+                        onClick={() => templateImageInputRef.current?.click()}
+                        className="px-3 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <ImageIcon className="w-3.5 h-3.5" />
+                        <span>Ganti Gambar</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSavingTemplate}
+                        onClick={handleRemoveTemplateImage}
+                        className="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Hapus Gambar</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={isSavingTemplate}
+                    onClick={() => templateImageInputRef.current?.click()}
+                    className="w-full py-4 px-4 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-orange-400 dark:hover:border-orange-500 bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-300 hover:text-orange-600 dark:hover:text-orange-400 transition-colors flex items-center justify-center gap-2 text-xs font-bold cursor-pointer"
+                  >
+                    <ImageIcon className="w-4 h-4 shrink-0" />
+                    <span>Upload Gambar Brosur / Pendukung (Opsional)</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="shrink-0 flex items-center gap-2 px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900">
+              <button
+                type="button"
+                disabled={isSavingTemplate}
+                onClick={closeTemplateModal}
+                className="flex-1 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingTemplate || !templateTitle.trim() || !templateText.trim()}
+                className="flex-1 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {isSavingTemplate
+                  ? 'Menyimpan...'
+                  : editingTemplate
+                    ? 'Simpan Perubahan'
+                    : 'Simpan Template'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* BROCHURE WHATSAPP CONTACT EDITOR MODAL */}
+      {editingContactItem && (
+        <BrochureContactEditor
+          item={editingContactItem}
+          onClose={() => setEditingContactItem(null)}
+          onNotify={showFeedback}
+        />
       )}
     </div>
   );

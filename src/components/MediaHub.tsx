@@ -24,7 +24,7 @@ import {
   User,
   UserCheck,
   Copy,
-  Send,
+  StickyNote,
   MessageSquareText,
   Link2,
   Phone,
@@ -39,6 +39,7 @@ import {
   mergeTemplateCategoryLists,
   loadTemplateCategories,
   createTemplateCategory,
+  renameTemplateCategory,
   deleteTemplateCategory,
   normalizeMediaCategory,
   normalizeTemplateCategory,
@@ -61,6 +62,7 @@ interface MediaHubProps {
   onMediaCountChange?: (count: number) => void;
   isAdmin: boolean;
   onAdminClick: () => void;
+  isFullScreen?: boolean;
 }
 
 type KindFilterType = 'all' | MediaKind;
@@ -156,6 +158,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   onMediaCountChange,
   isAdmin,
   onAdminClick,
+  isFullScreen = false,
 }) => {
   const [items, setItems] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -184,6 +187,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   const [templateTitle, setTemplateTitle] = useState<string>('');
   const [templateCategory, setTemplateCategory] = useState<TemplateCategory>('Promo');
   const [templateText, setTemplateText] = useState<string>('');
+  const [templateNote, setTemplateNote] = useState<string>('');
   const [templateImageMode, setTemplateImageMode] = useState<'upload' | 'link'>('upload');
   const [templateImageFile, setTemplateImageFile] = useState<File | null>(null);
   const [templateImageUrlInput, setTemplateImageUrlInput] = useState<string>('');
@@ -198,6 +202,9 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   const [showAddCategoryInput, setShowAddCategoryInput] = useState<boolean>(false);
   const [newCategoryName, setNewCategoryName] = useState<string>('');
   const [isAddingCategory, setIsAddingCategory] = useState<boolean>(false);
+  const [editingCategoryName, setEditingCategoryName] = useState<string | null>(null);
+  const [editingCategoryDraft, setEditingCategoryDraft] = useState<string>('');
+  const [isRenamingCategory, setIsRenamingCategory] = useState<boolean>(false);
 
   // Brochure WhatsApp Contact Editor state
   const [editingContactItem, setEditingContactItem] = useState<MediaItem | null>(null);
@@ -268,12 +275,6 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     if (!isAdmin) {
       setShowUploadModal(false);
       setPendingFiles([]);
-      setEditingTemplate((prev) => {
-        if (prev) {
-          setShowTemplateModal(false);
-        }
-        return null;
-      });
       setEditingId(null);
       setEditingTitle('');
       setIsDragging(false);
@@ -281,11 +282,14 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   }, [isAdmin]);
 
   const kindScopedItems = useMemo(() => {
-    return items.filter((item) => kindFilter === 'all' || item.kind === kindFilter);
+    return items.filter((item) => {
+      if (item.kind === 'document') return false;
+      return kindFilter === 'all' || item.kind === kindFilter;
+    });
   }, [items, kindFilter]);
 
   const filteredItems = useMemo(() => {
-    return kindScopedItems.filter((item) => {
+    const matched = kindScopedItems.filter((item) => {
       if (kindFilter === 'template') {
         const tplCat = normalizeTemplateCategory(item.category);
         if (
@@ -299,7 +303,8 @@ export const MediaHub: React.FC<MediaHubProps> = ({
           return (
             item.title.toLowerCase().includes(q) ||
             tplCat.toLowerCase().includes(q) ||
-            (item.templateText || '').toLowerCase().includes(q)
+            (item.templateText || '').toLowerCase().includes(q) ||
+            (item.templateNote || '').toLowerCase().includes(q)
           );
         }
         return true;
@@ -323,11 +328,24 @@ export const MediaHub: React.FC<MediaHubProps> = ({
           item.title.toLowerCase().includes(q) ||
           cat.toLowerCase().includes(q) ||
           item.fileName.toLowerCase().includes(q) ||
-          (item.templateText || '').toLowerCase().includes(q)
+          (item.templateText || '').toLowerCase().includes(q) ||
+          (item.templateNote || '').toLowerCase().includes(q)
         );
       }
       return true;
     });
+
+    if (kindFilter === 'all') {
+      const order: Record<MediaKind, number> = {
+        image: 0,
+        video: 1,
+        template: 2,
+        document: 3,
+      };
+      return [...matched].sort((a, b) => order[a.kind] - order[b.kind]);
+    }
+
+    return matched;
   }, [kindScopedItems, kindFilter, categoryFilter, templateCategoryFilter, searchQuery]);
 
   const activeItem = activeIndex !== null ? filteredItems[activeIndex] ?? null : null;
@@ -383,12 +401,12 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   }, [showUploadModal, pendingFiles.length]);
 
   const kindCounts = useMemo(() => {
+    const visibleItems = items.filter((i) => i.kind !== 'document');
     return {
-      all: items.length,
-      image: items.filter((i) => i.kind === 'image').length,
-      video: items.filter((i) => i.kind === 'video').length,
-      document: items.filter((i) => i.kind === 'document').length,
-      template: items.filter((i) => i.kind === 'template').length,
+      all: visibleItems.length,
+      image: visibleItems.filter((i) => i.kind === 'image').length,
+      video: visibleItems.filter((i) => i.kind === 'video').length,
+      template: visibleItems.filter((i) => i.kind === 'template').length,
     };
   }, [items]);
 
@@ -413,11 +431,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     const itemCategories = items
       .filter((i) => i.kind === 'template')
       .map((i) => normalizeTemplateCategory(i.category));
-    return mergeTemplateCategoryLists(
-      TEMPLATE_CATEGORIES,
-      storedTemplateCategories,
-      itemCategories
-    );
+    return mergeTemplateCategoryLists(storedTemplateCategories, itemCategories);
   }, [items, storedTemplateCategories]);
 
   const templateCategoryCounts = useMemo(() => {
@@ -498,6 +512,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       templateCategoryFilter !== 'all' ? templateCategoryFilter : 'Promo'
     );
     setTemplateText('');
+    setTemplateNote('');
     setTemplateImageMode('upload');
     setTemplateImageFile(null);
     setTemplateImageUrlInput('');
@@ -511,12 +526,12 @@ export const MediaHub: React.FC<MediaHubProps> = ({
 
   const openEditTemplateModal = (item: MediaItem, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    if (!isAdmin) return;
     revokePreviewObjectUrl();
     setEditingTemplate(item);
     setTemplateTitle(item.title);
     setTemplateCategory(normalizeTemplateCategory(item.category));
     setTemplateText(item.templateText || '');
+    setTemplateNote(item.templateNote || '');
     const isExternalLink = Boolean(item.url && !item.storagePath);
     setTemplateImageMode(isExternalLink ? 'link' : 'upload');
     setTemplateImageFile(null);
@@ -534,6 +549,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     revokePreviewObjectUrl();
     setShowTemplateModal(false);
     setEditingTemplate(null);
+    setTemplateNote('');
     setTemplateImageFile(null);
     setTemplateImageUrlInput('');
     setTemplateImageUrlError(false);
@@ -574,6 +590,74 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       showFeedback(err instanceof Error ? err.message : 'Gagal menambah kategori.');
     } finally {
       setIsAddingCategory(false);
+    }
+  };
+
+  const handleStartEditCategory = (cat: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setShowAddCategoryInput(false);
+    setEditingCategoryName(cat);
+    setEditingCategoryDraft(cat);
+  };
+
+  const handleCancelEditCategory = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setEditingCategoryName(null);
+    setEditingCategoryDraft('');
+  };
+
+  const handleConfirmRenameCategory = async () => {
+    if (!editingCategoryName || isRenamingCategory) return;
+    const trimmed = editingCategoryDraft.trim().replace(/\s+/g, ' ');
+    if (!trimmed) {
+      showFeedback('Nama kategori tidak boleh kosong.');
+      return;
+    }
+    if (trimmed.toLowerCase() === editingCategoryName.toLowerCase()) {
+      setEditingCategoryName(null);
+      setEditingCategoryDraft('');
+      return;
+    }
+
+    const duplicate = allTemplateCategories.find(
+      (cat) =>
+        cat.toLowerCase() === trimmed.toLowerCase() &&
+        cat.toLowerCase() !== editingCategoryName.toLowerCase()
+    );
+    if (duplicate) {
+      showFeedback(`Kategori "${duplicate}" sudah ada.`);
+      return;
+    }
+
+    setIsRenamingCategory(true);
+    try {
+      const { oldName, newName } = await renameTemplateCategory(editingCategoryName, trimmed);
+      setStoredTemplateCategories((prev) =>
+        mergeTemplateCategoryLists(
+          prev.map((c) => (c.toLowerCase() === oldName.toLowerCase() ? newName : c))
+        )
+      );
+      setItems((prev) =>
+        prev.map((it) =>
+          it.kind === 'template' &&
+          normalizeTemplateCategory(it.category).toLowerCase() === oldName.toLowerCase()
+            ? { ...it, category: newName }
+            : it
+        )
+      );
+      if (templateCategoryFilter.toLowerCase() === oldName.toLowerCase()) {
+        setTemplateCategoryFilter(newName);
+      }
+      if (templateCategory.toLowerCase() === oldName.toLowerCase()) {
+        setTemplateCategory(newName);
+      }
+      setEditingCategoryName(null);
+      setEditingCategoryDraft('');
+      showFeedback(`Kategori "${oldName}" diubah menjadi "${newName}".`);
+    } catch (err) {
+      showFeedback(err instanceof Error ? err.message : 'Gagal mengubah nama kategori.');
+    } finally {
+      setIsRenamingCategory(false);
     }
   };
 
@@ -626,7 +710,6 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   const handleSaveTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSavingTemplate) return;
-    if (editingTemplate && !isAdmin) return;
     if (!templateTitle.trim()) {
       showFeedback('Judul template tidak boleh kosong.');
       return;
@@ -646,6 +729,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
           title: templateTitle,
           category: templateCategory,
           text: templateText,
+          note: templateNote,
           newImageFile: useLinkMode ? null : templateImageFile,
           imageUrl: useLinkMode ? trimmedImageUrl : undefined,
           removeImage:
@@ -658,6 +742,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
           title: templateTitle,
           category: templateCategory,
           text: templateText,
+          note: templateNote,
           imageFile: useLinkMode ? null : templateImageFile,
           imageUrl: useLinkMode ? trimmedImageUrl : undefined,
         });
@@ -668,6 +753,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       revokePreviewObjectUrl();
       setShowTemplateModal(false);
       setEditingTemplate(null);
+      setTemplateNote('');
       setTemplateImageFile(null);
       setTemplateImageUrlInput('');
       setTemplateImageUrlError(false);
@@ -706,11 +792,11 @@ export const MediaHub: React.FC<MediaHubProps> = ({
 
   const handleStartRename = (item: MediaItem, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    if (!isAdmin) return;
     if (item.kind === 'template') {
       openEditTemplateModal(item, e);
       return;
     }
+    if (!isAdmin) return;
     setEditingId(item.id);
     setEditingTitle(item.title);
     setEditingCategory(normalizeMediaCategory(item.category, item.title));
@@ -817,7 +903,9 @@ export const MediaHub: React.FC<MediaHubProps> = ({
         if (e.currentTarget === e.target) setIsDragging(false);
       }}
       onDrop={handleDrop}
-      className="flex-1 min-h-0 w-full flex flex-col rounded-none sm:rounded-[1.2rem] overflow-hidden isolate bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 relative"
+      className={`flex-1 min-h-0 w-full flex flex-col overflow-hidden isolate bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 relative ${
+        isFullScreen ? 'rounded-none' : 'rounded-none sm:rounded-[1.2rem]'
+      }`}
     >
       {/* Drag overlay (Admin only) */}
       {isAdmin && isDragging && (
@@ -835,7 +923,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
           ref={fileInputRef}
           type="file"
           multiple
-          accept="image/*,video/*,.pdf"
+          accept="image/*,video/*"
           onChange={(e) => {
             handleFilesSelected(e.target.files);
             e.target.value = '';
@@ -865,8 +953,8 @@ export const MediaHub: React.FC<MediaHubProps> = ({
             </h1>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate hidden xs:block">
               {isAdmin
-                ? 'Simpan brosur, gambar, video, dokumen & template siap kirim'
-                : 'Lihat, salin template, dan unduh brosur, video & dokumen'}
+                ? 'Simpan brosur, gambar, video & template siap kirim'
+                : 'Lihat, salin template, dan unduh brosur & video'}
             </p>
           </div>
         </div>
@@ -914,14 +1002,13 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       {/* FILTER & SEARCH BAR */}
       <div className="shrink-0 px-4 py-2.5 bg-white/80 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 space-y-2">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          {/* Primary segmented tabs: Semua / Gambar / Video / Dokumen / Template */}
+          {/* Primary segmented tabs: Semua / Gambar / Video / Template */}
           <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 overflow-x-auto scrollbar-none">
             {(
               [
                 { key: 'all', label: 'Semua', count: kindCounts.all },
                 { key: 'image', label: 'Gambar', count: kindCounts.image },
                 { key: 'video', label: 'Video', count: kindCounts.video },
-                { key: 'document', label: 'Dokumen', count: kindCounts.document },
                 { key: 'template', label: 'Template', count: kindCounts.template },
               ] as const
             ).map((tab) => (
@@ -971,7 +1058,10 @@ export const MediaHub: React.FC<MediaHubProps> = ({
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setTemplateCategoryFilter('all')}
+                onClick={() => {
+                  setTemplateCategoryFilter('all');
+                  handleCancelEditCategory();
+                }}
                 className={`px-3 py-1 rounded-lg text-[11px] font-bold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                   templateCategoryFilter === 'all'
                     ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 border-slate-900 dark:border-slate-100'
@@ -982,20 +1072,88 @@ export const MediaHub: React.FC<MediaHubProps> = ({
               </button>
               {allTemplateCategories.map((cat) => {
                 const isActive = templateCategoryFilter.toLowerCase() === cat.toLowerCase();
+                const isEditingThis =
+                  editingCategoryName !== null &&
+                  editingCategoryName.toLowerCase() === cat.toLowerCase();
                 const count = templateCategoryCounts.byCategory[cat] ?? 0;
+
+                if (isEditingThis) {
+                  return (
+                    <div
+                      key={cat}
+                      className="inline-flex items-center gap-1 p-0.5 pl-2 rounded-lg bg-white dark:bg-slate-900 border border-orange-400 shadow-xs shrink-0"
+                    >
+                      <input
+                        type="text"
+                        autoFocus
+                        maxLength={50}
+                        value={editingCategoryDraft}
+                        onChange={(e) => setEditingCategoryDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleConfirmRenameCategory();
+                          } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            handleCancelEditCategory();
+                          }
+                        }}
+                        disabled={isRenamingCategory}
+                        className="w-28 bg-transparent text-[11px] font-bold text-slate-900 dark:text-white focus:outline-none"
+                        placeholder="Nama kategori..."
+                      />
+                      <button
+                        type="button"
+                        disabled={isRenamingCategory || !editingCategoryDraft.trim()}
+                        onClick={handleConfirmRenameCategory}
+                        className="p-1 rounded-md bg-emerald-500 hover:bg-emerald-600 text-white disabled:opacity-50 cursor-pointer"
+                        title="Simpan nama kategori"
+                      >
+                        <Check className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isRenamingCategory}
+                        onClick={handleCancelEditCategory}
+                        className="p-1 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 cursor-pointer"
+                        title="Batal"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  );
+                }
+
                 return (
-                  <button
+                  <div
                     key={cat}
-                    type="button"
-                    onClick={() => setTemplateCategoryFilter(cat)}
-                    className={`px-3 py-1 rounded-lg text-[11px] font-bold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                    className={`group/cat inline-flex items-center rounded-lg border transition-all whitespace-nowrap shrink-0 ${
                       isActive
                         ? getTemplateCategoryColor(cat).activeBtn
                         : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
                     }`}
                   >
-                    {cat} ({count})
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => setTemplateCategoryFilter(cat)}
+                      className="pl-3 pr-1.5 py-1 text-[11px] font-bold cursor-pointer"
+                    >
+                      {cat} ({count})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => handleStartEditCategory(cat, e)}
+                      className={`mr-1 p-1 rounded-md transition-colors cursor-pointer ${
+                        isActive
+                          ? 'text-current/80 hover:text-current hover:bg-black/15'
+                          : 'text-slate-400 hover:text-orange-500 hover:bg-orange-500/10'
+                      }`}
+                      title={`Edit nama kategori "${cat}"`}
+                      aria-label={`Edit nama kategori ${cat}`}
+                    >
+                      <Pencil className="w-3 h-3" />
+                    </button>
+                  </div>
                 );
               })}
             </div>
@@ -1097,8 +1255,8 @@ export const MediaHub: React.FC<MediaHubProps> = ({
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-            {filteredItems.map((item, idx) => {
+          (() => {
+            const renderMediaCard = (item: MediaItem, idx: number) => {
               const isTemplate = item.kind === 'template';
               const tplCat = isTemplate ? normalizeTemplateCategory(item.category) : null;
               const tplColors = tplCat ? getTemplateCategoryColor(tplCat) : null;
@@ -1125,16 +1283,16 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                       ) : (
                         <div className="w-full h-full flex flex-col bg-gradient-to-br from-slate-50 via-white to-slate-100 dark:from-slate-900 dark:via-slate-900 dark:to-slate-950">
                           <div className={`h-1.5 w-full shrink-0 ${tplColors?.bar || 'bg-orange-500'}`} />
-                          <div className="flex-1 p-3.5 flex flex-col gap-2 overflow-hidden">
-                            <div className="flex items-center gap-1.5 text-[11px] font-bold">
+                          <div className="flex-1 p-2.5 flex flex-col gap-1.5 overflow-hidden">
+                            <div className="flex items-center gap-1.5 text-[11px] font-bold truncate">
                               <MessageSquareText
                                 className={`w-3.5 h-3.5 shrink-0 ${tplColors?.text || 'text-orange-500'}`}
                               />
-                              <span className={tplColors?.text || 'text-orange-600'}>
-                                Template {tplCat}
+                              <span className={`truncate ${tplColors?.text || 'text-orange-600'}`}>
+                                {tplCat}
                               </span>
                             </div>
-                            <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300 whitespace-pre-line line-clamp-5 break-words">
+                            <p className="text-[11px] leading-relaxed text-slate-700 dark:text-slate-300 whitespace-pre-line line-clamp-5 break-words">
                               {item.templateText}
                             </p>
                           </div>
@@ -1157,37 +1315,37 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                           className="w-full h-full object-cover opacity-85"
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent flex items-center justify-center">
-                          <div className="w-12 h-12 rounded-full bg-white/90 text-slate-950 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
-                            <Play className="w-5 h-5 fill-slate-950 ml-0.5" />
+                          <div className="w-10 h-10 rounded-full bg-white/90 text-slate-950 flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
+                            <Play className="w-4 h-4 fill-slate-950 ml-0.5" />
                           </div>
                         </div>
                       </div>
                     ) : (
-                      <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-100 to-slate-200 dark:from-slate-800 dark:to-slate-900 p-4">
-                        <FileText className="w-10 h-10 text-orange-500" />
-                        <span className="text-xs font-mono font-semibold text-slate-600 dark:text-slate-300 uppercase">
+                      <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-slate-100 to-slate-200 dark:from-slate-800 dark:to-slate-900 p-3">
+                        <FileText className="w-8 h-8 text-orange-500" />
+                        <span className="text-[11px] font-mono font-semibold text-slate-600 dark:text-slate-300 uppercase">
                           {item.fileName.split('.').pop() || 'FILE'}
                         </span>
                       </div>
                     )}
 
                     {/* Hover scrim hint */}
-                    <div className="absolute inset-x-0 bottom-0 p-2.5 bg-gradient-to-t from-black/75 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-between text-white text-[11px] font-semibold">
-                      <span>{isTemplate ? 'Klik untuk lihat lengkap' : 'Klik untuk perbesar'}</span>
-                      <ZoomIn className="w-4 h-4" />
+                    <div className="absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/75 via-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-between text-white text-[11px] font-semibold">
+                      <span className="truncate">{isTemplate ? 'Lihat lengkap' : 'Perbesar'}</span>
+                      <ZoomIn className="w-3.5 h-3.5 shrink-0" />
                     </div>
                   </div>
 
                   {/* Details + Actions */}
-                  <div className="p-3.5 flex-1 flex flex-col justify-between gap-2.5">
+                  <div className="p-3 flex-1 flex flex-col justify-between gap-2">
                     <div className="min-w-0">
                       {!isTemplate && isAdmin && editingId === item.id ? (
                         <form
                           onSubmit={(e) => handleSaveRename(item, e)}
                           onClick={(e) => e.stopPropagation()}
-                          className="space-y-2"
+                          className="space-y-1.5"
                         >
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1">
                             <input
                               type="text"
                               autoFocus
@@ -1201,7 +1359,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                                 }
                               }}
                               disabled={isRenaming}
-                              className="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-orange-400 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+                              className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-orange-400 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40"
                               placeholder="Nama judul media..."
                             />
                             <button
@@ -1223,7 +1381,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                             </button>
                           </div>
                           {item.kind !== 'video' && (
-                            <div className="grid grid-cols-2 gap-1.5">
+                            <div className="grid grid-cols-2 gap-1">
                               {MEDIA_CATEGORIES.map((cat) => (
                                 <button
                                   key={cat}
@@ -1244,22 +1402,20 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                       ) : (
                         <div className="flex items-start justify-between gap-1.5">
                           <h2
-                            className="text-xs font-bold leading-snug text-slate-900 dark:text-white line-clamp-2 min-h-[2.2rem] break-words"
+                            className="text-xs font-bold leading-snug text-slate-900 dark:text-white line-clamp-2 min-h-[2rem] break-words"
                             title={item.title}
                           >
                             {item.title}
                           </h2>
-                          {isAdmin && (
+                          {!isTemplate && isAdmin && (
                             <button
                               type="button"
                               onClick={(e) => handleStartRename(item, e)}
                               className="p-1 -mt-0.5 rounded-lg text-slate-400 hover:text-orange-500 hover:bg-orange-50 dark:hover:bg-orange-950/40 transition-colors cursor-pointer shrink-0"
                               title={
-                                isTemplate
-                                  ? 'Edit template'
-                                  : item.kind === 'video'
-                                    ? 'Edit judul'
-                                    : 'Edit judul & kategori'
+                                item.kind === 'video'
+                                  ? 'Edit judul'
+                                  : 'Edit judul & kategori'
                               }
                             >
                               <Pencil className="w-3.5 h-3.5" />
@@ -1274,16 +1430,23 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                         </p>
                       )}
 
+                      {isTemplate && item.templateNote && (
+                        <div className="mt-1.5 px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/25 flex items-start gap-1.5">
+                          <StickyNote className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                          <p className="text-[11px] leading-snug text-amber-900 dark:text-amber-200 line-clamp-2 break-words">
+                            {item.templateNote}
+                          </p>
+                        </div>
+                      )}
+
                       <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
                         {isTemplate ? (
                           <>
-                            <span className={`font-semibold ${tplColors?.text || 'text-orange-600'}`}>
+                            <span className={`font-semibold truncate ${tplColors?.text || 'text-orange-600'}`}>
                               {tplCat}
                             </span>
                             <span aria-hidden="true">·</span>
-                            <span>{item.url ? 'Teks + Gambar' : 'Teks'}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{formatDateShort(item.createdAt)}</span>
+                            <span className="truncate">{item.url ? 'Teks + Gambar' : 'Teks'}</span>
                           </>
                         ) : (
                           <>
@@ -1303,9 +1466,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                               </span>
                             )}
                             <span aria-hidden="true">·</span>
-                            <span className="tabular-nums">{formatFileSize(item.size)}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{formatDateShort(item.createdAt)}</span>
+                            <span className="tabular-nums truncate">{formatFileSize(item.size)}</span>
                           </>
                         )}
                       </div>
@@ -1316,7 +1477,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                         <button
                           type="button"
                           onClick={(e) => handleCopyTemplateText(item, e)}
-                          className={`flex-1 min-h-[38px] px-2.5 py-1.5 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                          className={`flex-1 min-w-0 min-h-[34px] px-2.5 py-1.5 rounded-xl font-semibold text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                             copiedId === item.id
                               ? 'bg-emerald-600 text-white'
                               : 'bg-slate-900 dark:bg-orange-500 hover:bg-slate-800 dark:hover:bg-orange-400 text-white dark:text-slate-950'
@@ -1327,30 +1488,28 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                           ) : (
                             <Copy className="w-3.5 h-3.5 shrink-0" />
                           )}
-                          <span>{copiedId === item.id ? 'Tersalin' : 'Salin Teks'}</span>
+                          <span className="truncate">{copiedId === item.id ? 'Tersalin' : 'Salin Teks'}</span>
                         </button>
 
-                        <a
-                          href={`https://wa.me/?text=${encodeURIComponent(item.templateText || '')}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          className="min-h-[38px] min-w-[38px] rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-400 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-                          title="Kirim teks ke WhatsApp"
-                          aria-label="Kirim teks ke WhatsApp"
+                        <button
+                          type="button"
+                          onClick={(e) => openEditTemplateModal(item, e)}
+                          className="min-h-[34px] min-w-[34px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-orange-100 dark:hover:bg-orange-500/20 text-slate-600 hover:text-orange-600 dark:text-slate-300 dark:hover:text-orange-400 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                          title="Edit template"
+                          aria-label="Edit template"
                         >
-                          <Send className="w-4 h-4" />
-                        </a>
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
 
                         {item.url && (
                           <button
                             type="button"
                             onClick={(e) => handleDownload(item, e)}
-                            className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                            className="min-h-[34px] min-w-[34px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                             title="Download gambar template"
                             aria-label="Download gambar template"
                           >
-                            <Download className="w-4 h-4" />
+                            <Download className="w-3.5 h-3.5" />
                           </button>
                         )}
 
@@ -1358,10 +1517,10 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                           <button
                             type="button"
                             onClick={(e) => handleDelete(item, e)}
-                            className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                            className="min-h-[34px] min-w-[34px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                             title="Hapus template"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         )}
                       </div>
@@ -1374,7 +1533,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                               e.stopPropagation();
                               setEditingContactItem(item);
                             }}
-                            className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                            className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-[11px] flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0"
                             title="Tambah nama & nomor WA ke brosur"
                           >
                             <Phone className="w-3.5 h-3.5 shrink-0" />
@@ -1384,19 +1543,20 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                         <button
                           type="button"
                           onClick={(e) => handleDownload(item, e)}
-                          className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-orange-500 hover:bg-slate-800 dark:hover:bg-orange-400 text-white dark:text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                          className="flex-1 min-w-0 min-h-[34px] px-2.5 py-1.5 rounded-xl bg-slate-900 dark:bg-orange-500 hover:bg-slate-800 dark:hover:bg-orange-400 text-white dark:text-slate-950 font-semibold text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                          title="Download media"
                         >
                           <Download className="w-3.5 h-3.5 shrink-0" />
-                          <span>Download</span>
+                          <span className="truncate">Download</span>
                         </button>
                         {isAdmin && (
                           <button
                             type="button"
                             onClick={(e) => handleDelete(item, e)}
-                            className="min-h-[38px] min-w-[38px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                            className="min-h-[34px] min-w-[34px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                             title="Hapus media"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         )}
                       </div>
@@ -1404,25 +1564,94 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                   </div>
                 </article>
               );
-            })}
-            {kindFilter === 'template' && (
-              <button
-                type="button"
-                onClick={openCreateTemplateModal}
-                className="min-h-[220px] rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-orange-500 dark:hover:border-orange-400 bg-white/60 dark:bg-slate-900/40 hover:bg-orange-500/5 flex flex-col items-center justify-center gap-2.5 p-5 text-center transition-all cursor-pointer group"
-              >
-                <span className="w-11 h-11 rounded-xl bg-orange-500 group-hover:bg-orange-400 text-slate-950 flex items-center justify-center shadow-xs transition-transform group-hover:scale-105">
-                  <Plus className="w-5 h-5" />
-                </span>
-                <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                  Tambah Template Baru
-                </span>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 max-w-[180px]">
-                  Tulis teks promo, tagihan, atau follow up + gambar
-                </span>
-              </button>
-            )}
-          </div>
+            };
+
+            if (kindFilter === 'all') {
+              const sections = [
+                {
+                  key: 'image',
+                  label: 'Gambar',
+                  Icon: ImageIcon,
+                  accent: 'text-orange-500',
+                  entries: filteredItems
+                    .map((item, idx) => ({ item, idx }))
+                    .filter(({ item }) => item.kind === 'image'),
+                },
+                {
+                  key: 'video',
+                  label: 'Video',
+                  Icon: Film,
+                  accent: 'text-blue-500',
+                  entries: filteredItems
+                    .map((item, idx) => ({ item, idx }))
+                    .filter(({ item }) => item.kind === 'video'),
+                },
+                {
+                  key: 'template',
+                  label: 'Template',
+                  Icon: MessageSquareText,
+                  accent: 'text-emerald-500',
+                  entries: filteredItems
+                    .map((item, idx) => ({ item, idx }))
+                    .filter(({ item }) => item.kind === 'template'),
+                },
+              ].filter((section) => section.entries.length > 0);
+
+              return (
+                <div className="space-y-6">
+                  {sections.map((section, sIdx) => {
+                    const SectionIcon = section.Icon;
+                    return (
+                      <section
+                        key={section.key}
+                        className={
+                          sIdx > 0
+                            ? 'pt-5 border-t border-slate-200 dark:border-slate-800'
+                            : ''
+                        }
+                      >
+                        <div className="flex items-center gap-2 mb-3">
+                          <SectionIcon className={`w-4 h-4 shrink-0 ${section.accent}`} />
+                          <h3 className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">
+                            {section.label}
+                          </h3>
+                          <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 tabular-nums">
+                            ({section.entries.length})
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
+                          {section.entries.map(({ item, idx }) => renderMediaCard(item, idx))}
+                        </div>
+                      </section>
+                    );
+                  })}
+                </div>
+              );
+            }
+
+            return (
+              <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
+                {filteredItems.map((item, idx) => renderMediaCard(item, idx))}
+                {kindFilter === 'template' && (
+                  <button
+                    type="button"
+                    onClick={openCreateTemplateModal}
+                    className="min-h-[200px] rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-orange-500 dark:hover:border-orange-400 bg-white/60 dark:bg-slate-900/40 hover:bg-orange-500/5 flex flex-col items-center justify-center gap-2 p-4 text-center transition-all cursor-pointer group"
+                  >
+                    <span className="w-10 h-10 rounded-xl bg-orange-500 group-hover:bg-orange-400 text-slate-950 flex items-center justify-center shadow-xs transition-transform group-hover:scale-105">
+                      <Plus className="w-5 h-5" />
+                    </span>
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200 leading-tight">
+                      Tambah Template Baru
+                    </span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+                      Tulis teks, note & gambar
+                    </span>
+                  </button>
+                )}
+              </div>
+            );
+          })()
         )}
       </div>
 
@@ -1641,7 +1870,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
               ) : (
                 <div className="flex items-center gap-2 min-w-0">
                   <h2 className="text-sm sm:text-base font-bold truncate">{activeItem.title}</h2>
-                  {isAdmin && (
+                  {(activeItem.kind === 'template' || isAdmin) && (
                     <button
                       type="button"
                       onClick={(e) => handleStartRename(activeItem, e)}
@@ -1860,6 +2089,20 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                   )}
 
                   <div className="p-4 sm:p-6 space-y-4 overflow-y-auto">
+                    {activeItem.templateNote && (
+                      <div className="rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 p-3.5 flex items-start gap-2.5">
+                        <StickyNote className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                        <div className="min-w-0 space-y-0.5">
+                          <span className="block text-[11px] font-bold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                            Note
+                          </span>
+                          <p className="text-xs sm:text-sm leading-relaxed whitespace-pre-wrap break-words text-amber-950 dark:text-amber-100">
+                            {activeItem.templateNote}
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
                     <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-4">
                       <p className="text-sm leading-relaxed whitespace-pre-wrap break-words select-all text-slate-800 dark:text-slate-100">
                         {activeItem.templateText}
@@ -1884,15 +2127,14 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                         <span>{copiedId === activeItem.id ? 'Teks Tersalin!' : 'Salin Teks'}</span>
                       </button>
 
-                      <a
-                        href={`https://wa.me/?text=${encodeURIComponent(activeItem.templateText || '')}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="min-h-[42px] px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      <button
+                        type="button"
+                        onClick={(e) => openEditTemplateModal(activeItem, e)}
+                        className="min-h-[42px] px-4 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
                       >
-                        <Send className="w-4 h-4 shrink-0" />
-                        <span>Kirim WA</span>
-                      </a>
+                        <Pencil className="w-4 h-4 shrink-0" />
+                        <span>Edit Template</span>
+                      </button>
 
                       {activeItem.url && (
                         <button
@@ -1955,7 +2197,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       )}
 
       {/* CREATE / EDIT TEMPLATE MODAL */}
-      {showTemplateModal && (isAdmin || !editingTemplate) && (
+      {showTemplateModal && (
         <div
           role="dialog"
           aria-modal="true"
@@ -2017,21 +2259,89 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                   {allTemplateCategories.map((cat) => {
                     const isSelected = templateCategory.toLowerCase() === cat.toLowerCase();
                     const isCustom = !isDefaultTemplateCategory(cat);
+                    const isEditingThis =
+                      editingCategoryName !== null &&
+                      editingCategoryName.toLowerCase() === cat.toLowerCase();
+
+                    if (isEditingThis) {
+                      return (
+                        <div
+                          key={cat}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-orange-400"
+                        >
+                          <input
+                            type="text"
+                            autoFocus
+                            maxLength={50}
+                            value={editingCategoryDraft}
+                            onChange={(e) => setEditingCategoryDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleConfirmRenameCategory();
+                              } else if (e.key === 'Escape') {
+                                e.preventDefault();
+                                handleCancelEditCategory();
+                              }
+                            }}
+                            disabled={isRenamingCategory || isSavingTemplate}
+                            className="w-28 bg-transparent text-xs font-bold text-slate-900 dark:text-white focus:outline-none"
+                            placeholder="Nama kategori..."
+                          />
+                          <button
+                            type="button"
+                            disabled={isRenamingCategory || !editingCategoryDraft.trim()}
+                            onClick={handleConfirmRenameCategory}
+                            className="p-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white disabled:opacity-50 cursor-pointer"
+                            title="Simpan nama kategori"
+                          >
+                            <Check className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isRenamingCategory}
+                            onClick={handleCancelEditCategory}
+                            className="p-1 rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300 cursor-pointer"
+                            title="Batal"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      );
+                    }
+
                     return (
-                      <div key={cat} className="relative inline-flex items-center">
+                      <div
+                        key={cat}
+                        className={`inline-flex items-center rounded-xl border transition-colors ${
+                          isSelected
+                            ? getTemplateCategoryColor(cat).activeBtn
+                            : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                        }`}
+                      >
                         <button
                           type="button"
                           disabled={isSavingTemplate}
                           onClick={() => setTemplateCategory(cat)}
-                          className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
-                            isCustom && isAdmin ? 'pr-7' : ''
-                          } ${
-                            isSelected
-                              ? getTemplateCategoryColor(cat).activeBtn
-                              : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-                          }`}
+                          className="pl-3 pr-1.5 py-2 text-xs font-bold cursor-pointer"
                         >
                           {cat}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isSavingTemplate || isAddingCategory}
+                          onClick={(e) => handleStartEditCategory(cat, e)}
+                          title={`Edit nama kategori ${cat}`}
+                          aria-label={`Edit nama kategori ${cat}`}
+                          className={`p-1 rounded-md transition-colors cursor-pointer ${
+                            isCustom && isAdmin ? 'mr-0.5' : 'mr-1.5'
+                          } ${
+                            isSelected
+                              ? 'text-current/80 hover:bg-black/15'
+                              : 'text-slate-400 hover:text-orange-500 hover:bg-orange-500/10'
+                          }`}
+                        >
+                          <Pencil className="w-3 h-3" />
                         </button>
                         {isCustom && isAdmin && (
                           <button
@@ -2040,7 +2350,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                             onClick={(e) => handleDeleteCustomCategory(cat, e)}
                             title={`Hapus kategori ${cat}`}
                             aria-label={`Hapus kategori ${cat}`}
-                            className={`absolute right-1.5 p-0.5 rounded-md transition-colors cursor-pointer ${
+                            className={`mr-1.5 p-1 rounded-md transition-colors cursor-pointer ${
                               isSelected
                                 ? 'text-current/80 hover:bg-black/15'
                                 : 'text-slate-400 hover:text-rose-500 hover:bg-rose-500/10'
@@ -2139,6 +2449,31 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                     'Halo Kak, ada promo spesial Oxygen bulan ini...\n\nAtau tulis format pengingat tagihan, follow up pelanggan, dll.'
                   }
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm leading-relaxed text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40 resize-y"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <label
+                    htmlFor="template-note-input"
+                    className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300"
+                  >
+                    <StickyNote className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                    <span>Note / Catatan (Opsional)</span>
+                  </label>
+                  <span className="text-[11px] text-slate-400 tabular-nums">
+                    {templateNote.length}/500
+                  </span>
+                </div>
+                <textarea
+                  id="template-note-input"
+                  rows={2}
+                  maxLength={500}
+                  value={templateNote}
+                  onChange={(e) => setTemplateNote(e.target.value)}
+                  disabled={isSavingTemplate}
+                  placeholder="Catatan pengingat (tidak ikut tersalin), misal: Ganti nama & jam pembayaran sebelum kirim..."
+                  className="w-full px-3.5 py-2 rounded-xl bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-xs sm:text-sm leading-relaxed text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-amber-200/50 focus:outline-none focus:ring-2 focus:ring-amber-500/40 resize-y"
                 />
               </div>
 

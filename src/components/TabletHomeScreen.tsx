@@ -10,6 +10,8 @@ import {
   Target,
   User,
   UserCheck,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import tabletWallpaper from '../assets/images/tablet_home_wallpaper_1796777752319.jpg';
 import { TabletWeatherWidget } from './TabletWeatherWidget';
@@ -24,6 +26,8 @@ interface TabletHomeScreenProps {
   savedItemCount: number;
   targetSa: number;
   mediaCount: number;
+  isFullScreen: boolean;
+  onToggleFullScreen: () => void;
 }
 
 /** Custom crisp Calculator + Money/Duit app icon (Tablet/Desktop Dock) */
@@ -132,6 +136,8 @@ export const TabletHomeScreen: React.FC<TabletHomeScreenProps> = ({
   savedItemCount,
   targetSa,
   mediaCount,
+  isFullScreen,
+  onToggleFullScreen,
 }) => {
   const [now, setNow] = useState<Date>(() => new Date());
   const [wallpaperSrc, setWallpaperSrc] = useState<string>('https://i.imgur.com/CHgq3fH.jpg');
@@ -163,7 +169,11 @@ export const TabletHomeScreen: React.FC<TabletHomeScreenProps> = ({
   }).format(now);
 
   return (
-    <div className="flex-1 min-h-0 w-full flex flex-col justify-between relative overflow-hidden overscroll-none isolate rounded-none sm:rounded-[1.2rem] bg-slate-900 text-white select-none">
+    <div
+      className={`flex-1 min-h-0 w-full flex flex-col justify-between relative overflow-hidden overscroll-none isolate bg-slate-900 text-white select-none ${
+        isFullScreen ? 'rounded-none' : 'rounded-none sm:rounded-[1.2rem]'
+      }`}
+    >
       {/* WALLPAPER BACKDROP (Subtle Misty / Hazy Tone) */}
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden rounded-[inherit]" aria-hidden="true">
         <img
@@ -187,7 +197,11 @@ export const TabletHomeScreen: React.FC<TabletHomeScreenProps> = ({
       </div>
 
       {/* 1. TOP STATUS BAR */}
-      <div className="relative z-10 shrink-0 flex items-center justify-between gap-2 px-3.5 sm:px-6 py-1.5 sm:py-2 text-xs font-semibold text-white/95 bg-slate-950/35 backdrop-blur-md sm:rounded-t-[1.2rem]">
+      <div
+        className={`relative z-10 shrink-0 flex items-center justify-between gap-2 px-3.5 sm:px-6 py-1.5 sm:py-2 text-xs font-semibold text-white/95 bg-slate-950/35 backdrop-blur-md ${
+          isFullScreen ? 'rounded-none' : 'sm:rounded-t-[1.2rem]'
+        }`}
+      >
         <div className="flex items-center gap-2 tabular-nums min-w-0">
           <span className="font-bold tracking-tight shrink-0">{timeString}</span>
           <span className="text-white/75 text-[11px] sm:text-xs truncate">{shortDateString}</span>
@@ -308,29 +322,37 @@ export const TabletHomeScreen: React.FC<TabletHomeScreenProps> = ({
           {/* Subtle divider */}
           <div className="h-9 w-px bg-white/15" aria-hidden="true" />
 
-          {/* Right Dock Action: Tampilan Gelap/Terang */}
+          {/* Right Dock Action: Full Screen / Mode Tablet */}
           <button
             type="button"
-            onClick={onToggleDarkMode}
+            onClick={onToggleFullScreen}
             className="group relative flex flex-col items-center gap-1 transition-transform hover:-translate-y-1 active:scale-95 cursor-pointer"
-            title={darkMode ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap'}
+            title={isFullScreen ? 'Kembali ke Mode Tablet' : 'Buka Tampilan Full Screen Web'}
           >
-            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-slate-700 to-slate-900 ring-1 ring-white/25 shadow-lg flex items-center justify-center relative overflow-hidden">
+            <div
+              className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl ring-1 ring-white/25 shadow-lg flex items-center justify-center relative overflow-hidden ${
+                isFullScreen
+                  ? 'bg-gradient-to-br from-sky-500 via-blue-600 to-indigo-700'
+                  : 'bg-gradient-to-br from-slate-700 via-slate-800 to-slate-950'
+              }`}
+            >
               <div className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/20 to-transparent pointer-events-none" />
-              {darkMode ? (
-                <Sun className="w-6 h-6 text-amber-300 relative z-10" />
+              {isFullScreen ? (
+                <Minimize2 className="w-6 h-6 text-white relative z-10" />
               ) : (
-                <Moon className="w-6 h-6 text-sky-200 relative z-10" />
+                <Maximize2 className="w-6 h-6 text-sky-200 relative z-10" />
               )}
             </div>
-            <span className="text-[10px] font-semibold text-white/90">
-              {darkMode ? 'Terang' : 'Gelap'}
+            <span className="text-[10px] font-semibold text-white/90 whitespace-nowrap">
+              {isFullScreen ? 'Tablet' : 'Full Screen'}
             </span>
           </button>
         </nav>
 
-        {/* Classic Tablet Home Indicator Bar */}
-        <div className="w-28 h-1 rounded-full bg-white/50" aria-hidden="true" />
+        {/* Classic Tablet Home Indicator Bar (hidden in Full Screen Web mode) */}
+        {!isFullScreen && (
+          <div className="w-28 h-1 rounded-full bg-white/50" aria-hidden="true" />
+        )}
       </div>
     </div>
   );

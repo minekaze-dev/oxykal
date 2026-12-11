@@ -13,6 +13,7 @@ export const TEMPLATE_CATEGORIES: string[] = [
 
 export const TEMPLATE_MIME_TYPE = 'text/oxykal-template';
 const LOCAL_TEMPLATE_CATEGORIES_KEY = 'oxykal_custom_template_categories_v1';
+const LOCAL_TEMPLATE_RENAMES_KEY = 'oxykal_template_category_renames_v1';
 
 export function isDefaultTemplateCategory(category: string): boolean {
   const lower = category.trim().toLowerCase();
@@ -35,6 +36,44 @@ export function normalizeTemplateCategory(category?: string): string {
   const matchedDefault = TEMPLATE_CATEGORIES.find((def) => def.toLowerCase() === lower);
   if (matchedDefault) return matchedDefault;
   return cleaned;
+}
+
+function readCategoryRenameMap(): Record<string, string> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(LOCAL_TEMPLATE_RENAMES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const result: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof k === 'string' && typeof v === 'string' && v.trim()) {
+        result[k.trim().toLowerCase()] = v.trim().replace(/\s+/g, ' ').slice(0, 50);
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function writeCategoryRenameMap(map: Record<string, string>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(LOCAL_TEMPLATE_RENAMES_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function resolveCategoryRename(name: string, renameMap: Record<string, string>): string {
+  let current = normalizeTemplateCategory(name);
+  for (let i = 0; i < 6; i += 1) {
+    const next = renameMap[current.toLowerCase()];
+    if (!next || next.toLowerCase() === current.toLowerCase()) break;
+    current = next;
+  }
+  return current;
 }
 
 function readLocalCustomCategories(): string[] {
@@ -94,7 +133,9 @@ function isMissingTableError(error: { code?: string; message?: string } | null):
 }
 
 export async function loadTemplateCategories(): Promise<string[]> {
-  const localCustom = readLocalCustomCategories();
+  const renameMap = readCategoryRenameMap();
+  const resolvedDefaults = TEMPLATE_CATEGORIES.map((c) => resolveCategoryRename(c, renameMap));
+  const localCustom = readLocalCustomCategories().map((c) => resolveCategoryRename(c, renameMap));
   try {
     const { data, error } = await supabase
       .from('template_categories')
@@ -103,23 +144,24 @@ export async function loadTemplateCategories(): Promise<string[]> {
 
     if (error) {
       if (isMissingTableError(error)) {
-        return mergeTemplateCategoryLists(TEMPLATE_CATEGORIES, localCustom);
+        return mergeTemplateCategoryLists(resolvedDefaults, localCustom);
       }
       console.warn('Failed loading template_categories:', error.message);
-      return mergeTemplateCategoryLists(TEMPLATE_CATEGORIES, localCustom);
+      return mergeTemplateCategoryLists(resolvedDefaults, localCustom);
     }
 
     const dbNames = Array.isArray(data)
       ? data
           .map((row: { name?: string }) => (typeof row.name === 'string' ? row.name : ''))
           .filter(Boolean)
+          .map((name) => resolveCategoryRename(name, renameMap))
       : [];
 
-    const merged = mergeTemplateCategoryLists(TEMPLATE_CATEGORIES, dbNames, localCustom);
+    const merged = mergeTemplateCategoryLists(resolvedDefaults, dbNames, localCustom);
     writeLocalCustomCategories(merged);
     return merged;
   } catch {
-    return mergeTemplateCategoryLists(TEMPLATE_CATEGORIES, localCustom);
+    return mergeTemplateCategoryLists(resolvedDefaults, localCustom);
   }
 }
 
@@ -131,6 +173,13 @@ export async function createTemplateCategory(
     throw new Error('Nama kategori tidak boleh kosong.');
   }
   const cleanName = normalizeTemplateCategory(trimmed);
+
+  // If this name had previously been renamed away, clear its stale redirect
+  const renameMap = readCategoryRenameMap();
+  if (renameMap[cleanName.toLowerCase()]) {
+    delete renameMap[cleanName.toLowerCase()];
+    writeCategoryRenameMap(renameMap);
+  }
 
   const localBefore = readLocalCustomCategories();
   const nextLocal = mergeTemplateCategoryLists(TEMPLATE_CATEGORIES, localBefore, [cleanName]);
@@ -153,6 +202,68 @@ export async function createTemplateCategory(
   }
 
   throw new Error(`Gagal menyimpan kategori ke database: ${error.message}`);
+}
+
+export async function renameTemplateCategory(
+  oldName: string,
+  newRawName: string
+): Promise<{ oldName: string; newName: string }> {
+  const cleanOld = normalizeTemplateCategory(oldName);
+  const cleanNew = newRawName.trim().replace(/\s+/g, ' ').slice(0, 50);
+  if (!cleanNew) {
+    throw new Error('Nama kategori tidak boleh kosong.');
+  }
+  if (cleanOld.toLowerCase() === cleanNew.toLowerCase()) {
+    return { oldName: cleanOld, newName: cleanNew };
+  }
+
+  // Update local rename map so renamed defaults & custom categories persist cleanly
+  const renameMap = readCategoryRenameMap();
+  delete renameMap[cleanNew.toLowerCase()];
+  renameMap[cleanOld.toLowerCase()] = cleanNew;
+  // Also re-point any prior alias that pointed to cleanOld
+  for (const [k, v] of Object.entries(renameMap)) {
+    if (v.toLowerCase() === cleanOld.toLowerCase()) {
+      renameMap[k] = cleanNew;
+    }
+  }
+  writeCategoryRenameMap(renameMap);
+
+  const localBefore = readLocalCustomCategories();
+  const nextLocal = mergeTemplateCategoryLists(
+    localBefore.map((c) => (c.toLowerCase() === cleanOld.toLowerCase() ? cleanNew : c)),
+    [cleanNew]
+  );
+  writeLocalCustomCategories(nextLocal);
+
+  // 1. Update all existing templates in media_items that use oldName
+  const { error: mediaUpdateError } = await supabase
+    .from('media_items')
+    .update({ category: cleanNew })
+    .eq('mime_type', TEMPLATE_MIME_TYPE)
+    .ilike('category', cleanOld);
+
+  if (mediaUpdateError) {
+    console.warn('Template category media_items rename warning:', mediaUpdateError.message);
+  }
+
+  // 2. Try updating template_categories row directly; if RLS blocks UPDATE, insert new + remove old custom
+  const { data: updatedRows, error: catUpdateError } = await supabase
+    .from('template_categories')
+    .update({ name: cleanNew })
+    .ilike('name', cleanOld)
+    .select('name');
+
+  if (catUpdateError || !Array.isArray(updatedRows) || updatedRows.length === 0) {
+    if (!isMissingTableError(catUpdateError)) {
+      await supabase.from('template_categories').insert({ name: cleanNew });
+      if (!isDefaultTemplateCategory(cleanOld)) {
+        await supabase.from('template_categories').delete().ilike('name', cleanOld);
+      }
+    }
+  }
+
+  return { oldName: cleanOld, newName: cleanNew };
 }
 
 export async function deleteTemplateCategory(name: string): Promise<void> {
@@ -184,10 +295,39 @@ export interface MediaItem {
   mimeType: string;
   fileName: string;
   templateText?: string;
+  templateNote?: string;
   size: number;
   createdAt: string;
   url: string;
   storagePath: string;
+}
+
+function serializeTemplatePayload(text: string, note?: string): string {
+  const cleanNote = (note || '').trim();
+  if (!cleanNote) return text;
+  return JSON.stringify({
+    __oxykalTpl: 1,
+    text,
+    note: cleanNote,
+  });
+}
+
+function parseTemplatePayload(raw?: string): { text: string; note: string } {
+  const value = raw || '';
+  if (value.startsWith('{') && value.includes('"__oxykalTpl"')) {
+    try {
+      const parsed = JSON.parse(value);
+      if (parsed && parsed.__oxykalTpl === 1 && typeof parsed.text === 'string') {
+        return {
+          text: parsed.text,
+          note: typeof parsed.note === 'string' ? parsed.note : '',
+        };
+      }
+    } catch {
+      // fall through to plain text
+    }
+  }
+  return { text: value, note: '' };
 }
 
 interface LegacyLocalMediaRecord {
@@ -209,10 +349,27 @@ interface SupabaseMediaRow {
   kind: 'image' | 'video' | 'document';
   mime_type: string;
   file_name: string;
+  note?: string | null;
   size: number;
   storage_path: string;
   public_url: string;
   created_at: string;
+}
+
+const MEDIA_SELECT_WITH_NOTE =
+  'id, title, category, kind, mime_type, file_name, note, size, storage_path, public_url, created_at';
+const MEDIA_SELECT_LEGACY =
+  'id, title, category, kind, mime_type, file_name, size, storage_path, public_url, created_at';
+
+function isMissingNoteColumnError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  const code = (error.code || '').toUpperCase();
+  const msg = (error.message || '').toLowerCase();
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    (msg.includes('note') && (msg.includes('column') || msg.includes('schema cache')))
+  );
 }
 
 const LEGACY_DB_NAME = 'oxykal_media_db';
@@ -263,6 +420,8 @@ function extractImageFileName(storagePath: string, fallbackTitle: string): strin
 function mapSupabaseRow(row: SupabaseMediaRow): MediaItem {
   const isTemplate = row.mime_type === TEMPLATE_MIME_TYPE || row.id.startsWith('tpl-');
   if (isTemplate) {
+    const parsed = parseTemplatePayload(row.file_name);
+    const columnNote = typeof row.note === 'string' ? row.note.trim() : '';
     return {
       id: row.id,
       title: row.title,
@@ -272,7 +431,8 @@ function mapSupabaseRow(row: SupabaseMediaRow): MediaItem {
       fileName: row.storage_path
         ? extractImageFileName(row.storage_path, row.title)
         : extractFileNameFromUrl(row.public_url || '', row.title),
-      templateText: row.file_name || '',
+      templateText: parsed.text,
+      templateNote: columnNote || parsed.note,
       size: Number(row.size) || 0,
       createdAt: row.created_at,
       url: row.public_url || '',
@@ -389,18 +549,35 @@ async function migrateLegacyLocalMediaToSupabase(existingIds: Set<string>): Prom
   }
 }
 
-export async function loadAllMediaItems(): Promise<MediaItem[]> {
-  const { data: initialData, error: initialError } = await supabase
+async function fetchMediaRows(): Promise<SupabaseMediaRow[]> {
+  const withNote = await supabase
     .from('media_items')
-    .select('id, title, category, kind, mime_type, file_name, size, storage_path, public_url, created_at')
+    .select(MEDIA_SELECT_WITH_NOTE)
     .order('created_at', { ascending: false })
     .limit(100);
 
-  if (initialError) {
-    throw new Error(`Gagal memuat media dari Supabase: ${initialError.message}`);
+  if (!withNote.error) {
+    return (withNote.data as SupabaseMediaRow[]) || [];
   }
 
-  const initialRows = (initialData as SupabaseMediaRow[]) || [];
+  if (isMissingNoteColumnError(withNote.error)) {
+    const legacy = await supabase
+      .from('media_items')
+      .select(MEDIA_SELECT_LEGACY)
+      .order('created_at', { ascending: false })
+      .limit(100);
+
+    if (legacy.error) {
+      throw new Error(`Gagal memuat media dari Supabase: ${legacy.error.message}`);
+    }
+    return (legacy.data as SupabaseMediaRow[]) || [];
+  }
+
+  throw new Error(`Gagal memuat media dari Supabase: ${withNote.error.message}`);
+}
+
+export async function loadAllMediaItems(): Promise<MediaItem[]> {
+  const initialRows = await fetchMediaRows();
   const existingIds = new Set(initialRows.map((row) => row.id));
 
   // One-time silent migration if any old browser-local files still exist on this device
@@ -409,17 +586,12 @@ export async function loadAllMediaItems(): Promise<MediaItem[]> {
   }
   await legacyMigrationPromise;
 
-  const { data: finalData, error: finalError } = await supabase
-    .from('media_items')
-    .select('id, title, category, kind, mime_type, file_name, size, storage_path, public_url, created_at')
-    .order('created_at', { ascending: false })
-    .limit(100);
-
-  if (finalError) {
+  try {
+    const finalRows = await fetchMediaRows();
+    return finalRows.map(mapSupabaseRow);
+  } catch {
     return initialRows.map(mapSupabaseRow);
   }
-
-  return ((finalData as SupabaseMediaRow[]) || []).map(mapSupabaseRow);
 }
 
 export async function saveMediaFile(
@@ -553,11 +725,13 @@ export async function saveTemplateItem(params: {
   title: string;
   category: TemplateCategory;
   text: string;
+  note?: string;
   imageFile?: File | null;
   imageUrl?: string;
 }): Promise<MediaItem> {
   const cleanTitle = params.title.trim().slice(0, 200);
   const cleanText = params.text.trim();
+  const cleanNote = (params.note || '').trim().slice(0, 500);
   if (!cleanTitle) {
     throw new Error('Judul template tidak boleh kosong.');
   }
@@ -606,21 +780,39 @@ export async function saveTemplateItem(params: {
     publicUrl = normalizeSafeHttpUrl(params.imageUrl);
   }
 
-  const textSize = new Blob([cleanText]).size;
+  const textSize = new Blob([cleanText, cleanNote]).size;
   const totalSize = Math.min(MAX_UPLOAD_BYTES, textSize + imageSize);
 
-  const { error: insertError } = await supabase.from('media_items').insert({
+  let { error: insertError } = await supabase.from('media_items').insert({
     id,
     title: cleanTitle,
     category: resolvedCategory,
     kind: 'document',
     mime_type: TEMPLATE_MIME_TYPE,
     file_name: cleanText,
+    note: cleanNote,
     size: totalSize,
     storage_path: storagePath,
     public_url: publicUrl,
     created_at: createdAt,
   });
+
+  if (insertError && isMissingNoteColumnError(insertError)) {
+    const fallbackPayload = serializeTemplatePayload(cleanText, cleanNote);
+    const fallback = await supabase.from('media_items').insert({
+      id,
+      title: cleanTitle,
+      category: resolvedCategory,
+      kind: 'document',
+      mime_type: TEMPLATE_MIME_TYPE,
+      file_name: fallbackPayload,
+      size: totalSize,
+      storage_path: storagePath,
+      public_url: publicUrl,
+      created_at: createdAt,
+    });
+    insertError = fallback.error;
+  }
 
   if (insertError) {
     if (storagePath) {
@@ -639,6 +831,7 @@ export async function saveTemplateItem(params: {
       ? extractImageFileName(storagePath, cleanTitle)
       : extractFileNameFromUrl(publicUrl, cleanTitle),
     templateText: cleanText,
+    templateNote: cleanNote,
     size: totalSize,
     createdAt,
     url: publicUrl,
@@ -652,6 +845,7 @@ export async function updateTemplateItem(
     title: string;
     category: TemplateCategory;
     text: string;
+    note?: string;
     newImageFile?: File | null;
     imageUrl?: string;
     removeImage?: boolean;
@@ -659,6 +853,7 @@ export async function updateTemplateItem(
 ): Promise<MediaItem> {
   const cleanTitle = updates.title.trim().slice(0, 200);
   const cleanText = updates.text.trim();
+  const cleanNote = (updates.note ?? '').trim().slice(0, 500);
   if (!cleanTitle) {
     throw new Error('Judul template tidak boleh kosong.');
   }
@@ -716,25 +911,44 @@ export async function updateTemplateItem(
     nextPublicUrl = normalized;
   }
 
-  const textSize = new Blob([cleanText]).size;
+  const textSize = new Blob([cleanText, cleanNote]).size;
   const nextSize = updates.newImageFile
     ? Math.min(MAX_UPLOAD_BYTES, textSize + updates.newImageFile.size)
     : updates.removeImage || !nextStoragePath
       ? textSize
       : Math.max(textSize, item.size);
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('media_items')
     .update({
       title: cleanTitle,
       category: resolvedCategory,
       file_name: cleanText,
+      note: cleanNote,
       size: nextSize,
       storage_path: nextStoragePath,
       public_url: nextPublicUrl,
     })
     .eq('id', item.id)
     .select('id');
+
+  if (error && isMissingNoteColumnError(error)) {
+    const fallbackPayload = serializeTemplatePayload(cleanText, cleanNote);
+    const fallback = await supabase
+      .from('media_items')
+      .update({
+        title: cleanTitle,
+        category: resolvedCategory,
+        file_name: fallbackPayload,
+        size: nextSize,
+        storage_path: nextStoragePath,
+        public_url: nextPublicUrl,
+      })
+      .eq('id', item.id)
+      .select('id');
+    data = fallback.data;
+    error = fallback.error;
+  }
 
   if (error || !Array.isArray(data) || data.length === 0) {
     if (uploadedNewPath) {
@@ -762,6 +976,7 @@ export async function updateTemplateItem(
       ? extractImageFileName(nextStoragePath, cleanTitle)
       : extractFileNameFromUrl(nextPublicUrl, cleanTitle),
     templateText: cleanText,
+    templateNote: cleanNote,
     size: nextSize,
     url: nextPublicUrl,
     storagePath: nextStoragePath,

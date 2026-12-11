@@ -21,8 +21,8 @@ import {
   FolderOpen,
   Check,
   Pencil,
-  Lock,
-  Unlock,
+  User,
+  UserCheck,
 } from 'lucide-react';
 import {
   MediaItem,
@@ -466,7 +466,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
           <button
             type="button"
             onClick={onAdminClick}
-            className={`min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
+            className={`hidden sm:flex min-h-[40px] min-w-[40px] rounded-xl items-center justify-center transition-colors cursor-pointer shrink-0 ${
               isAdmin
                 ? 'bg-emerald-500/15 border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25'
                 : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
@@ -474,13 +474,13 @@ export const MediaHub: React.FC<MediaHubProps> = ({
             title={isAdmin ? 'Mode Admin Aktif (Klik untuk kelola)' : 'Login Admin'}
             aria-label={isAdmin ? 'Mode Admin Aktif' : 'Login Admin'}
           >
-            {isAdmin ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+            {isAdmin ? <UserCheck className="w-4 h-4" /> : <User className="w-4 h-4" />}
           </button>
 
           <button
             type="button"
             onClick={onToggleDarkMode}
-            className="min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className="hidden sm:flex min-h-[40px] min-w-[40px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 items-center justify-center transition-colors cursor-pointer shrink-0"
             title="Ganti Tema"
           >
             {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}

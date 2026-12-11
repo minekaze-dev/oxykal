@@ -6,12 +6,10 @@ import {
   Sun,
   Moon,
   Image as ImageIcon,
-  Images,
-  Calculator,
   Play,
   Target,
-  Lock,
-  Unlock,
+  User,
+  UserCheck,
 } from 'lucide-react';
 import tabletWallpaper from '../assets/images/tablet_home_wallpaper_1796777752319.jpg';
 import { TabletWeatherWidget } from './TabletWeatherWidget';
@@ -215,7 +213,7 @@ export const TabletHomeScreen: React.FC<TabletHomeScreenProps> = ({
           <button
             type="button"
             onClick={onAdminClick}
-            className={`inline-flex items-center justify-center w-8 h-8 sm:w-auto sm:h-auto sm:p-1.5 rounded-full active:scale-95 transition-all cursor-pointer ${
+            className={`hidden sm:inline-flex items-center justify-center p-1.5 rounded-full active:scale-95 transition-all cursor-pointer ${
               isAdmin
                 ? 'bg-emerald-500/30 border border-emerald-300/60 hover:bg-emerald-500/40 text-emerald-200'
                 : 'bg-white/15 hover:bg-white/25 text-white'
@@ -223,13 +221,13 @@ export const TabletHomeScreen: React.FC<TabletHomeScreenProps> = ({
             title={isAdmin ? 'Mode Admin Aktif (Klik untuk kelola)' : 'Login Admin'}
             aria-label={isAdmin ? 'Mode Admin Aktif' : 'Login Admin'}
           >
-            {isAdmin ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+            {isAdmin ? <UserCheck className="w-3.5 h-3.5" /> : <User className="w-3.5 h-3.5" />}
           </button>
         </div>
       </div>
 
       {/* 2. MAIN CONTENT: UNIFIED WEATHER + CLOCK + DESCRIPTION WIDGET */}
-      <div className="relative z-10 flex-1 min-h-0 overflow-hidden sm:overflow-y-auto px-3 min-[390px]:px-4 sm:px-8 py-2 min-[390px]:py-3 sm:py-5 flex flex-col justify-center sm:justify-start">
+      <div className="relative z-10 flex-1 min-h-0 overflow-hidden sm:overflow-y-auto px-3 min-[390px]:px-4 sm:px-8 pt-4 min-[390px]:pt-6 pb-2 sm:py-5 flex flex-col justify-start">
         <div className="w-full max-w-4xl mx-auto rounded-2xl min-[390px]:rounded-3xl bg-slate-900/55 dark:bg-slate-950/60 backdrop-blur-xl border border-white/20 shadow-xl overflow-hidden text-white">
           {/* Top Row: Weather + Support for Oxygen Clock */}
           <div className="grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-white/15">
@@ -270,61 +268,13 @@ export const TabletHomeScreen: React.FC<TabletHomeScreenProps> = ({
           {/* Bottom Integrated Row: Description Text right below Weather & Clock */}
           <div className="px-3 min-[390px]:px-4 sm:px-6 py-2 sm:py-3 border-t border-white/15 bg-white/5 text-center">
             <p className="text-[11px] min-[390px]:text-xs sm:text-sm md:text-base font-medium text-white/95 leading-snug sm:leading-relaxed [text-wrap:balance]">
-              Tablet untuk mendukung aktifitas perhitungan revenue, template brosur dan lainnya.
+              Virtual tablet untuk mendukung aktifitas perhitungan revenue, template brosur dan lainnya.
             </p>
           </div>
         </div>
       </div>
 
-      {/* 3A. MOBILE BOTTOM NAVBAR (Clean full-width docked bar with SVG icons only) */}
-      <nav
-        aria-label="Navigasi Utama Mobile"
-        className="sm:hidden relative z-20 shrink-0 w-full border-t border-white/15 bg-slate-950/80 backdrop-blur-2xl px-2 pt-1 pb-[max(0.4rem,env(safe-area-inset-bottom))]"
-      >
-        <div className="grid grid-cols-3 items-center max-w-md mx-auto gap-1">
-          <button
-            type="button"
-            onClick={onOpenCalculator}
-            className="min-h-[46px] flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-1 text-white/90 hover:text-white active:bg-white/10 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
-            aria-label="Buka Kalkulator"
-          >
-            <Calculator className="w-[21px] h-[21px] text-emerald-300" strokeWidth={1.9} />
-            <span className="text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap">
-              Kalkulator
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenMedia}
-            className="min-h-[46px] flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-1 text-white/90 hover:text-white active:bg-white/10 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400/70"
-            aria-label="Buka Media"
-          >
-            <Images className="w-[21px] h-[21px] text-orange-300" strokeWidth={1.9} />
-            <span className="text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap">
-              Media
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleDarkMode}
-            className="min-h-[46px] flex flex-col items-center justify-center gap-1 rounded-xl px-2 py-1 text-white/90 hover:text-white active:bg-white/10 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70"
-            aria-label={darkMode ? 'Ganti ke Tema Terang' : 'Ganti ke Tema Gelap'}
-          >
-            {darkMode ? (
-              <Sun className="w-[21px] h-[21px] text-amber-300" strokeWidth={1.9} />
-            ) : (
-              <Moon className="w-[21px] h-[21px] text-sky-300" strokeWidth={1.9} />
-            )}
-            <span className="text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap">
-              Tema
-            </span>
-          </button>
-        </div>
-      </nav>
-
-      {/* 3B. TABLET & DESKTOP BOTTOM FLOATING DOCK */}
+      {/* 3. TABLET & DESKTOP BOTTOM FLOATING DOCK */}
       <div className="hidden sm:flex relative z-10 shrink-0 px-4 pb-3 pt-1 flex-col items-center gap-2.5">
         <nav
           aria-label="Dock Aplikasi Tablet"

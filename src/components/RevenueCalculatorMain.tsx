@@ -27,6 +27,10 @@ import {
   FileSpreadsheet,
   Upload,
   Image as ImageIcon,
+  Images,
+  UserCheck,
+  Settings,
+  X,
 } from 'lucide-react';
 import { BillingPeriod, ISPPackage } from '../types/customer';
 import { MASTER_PACKAGES } from '../data/packages';
@@ -65,6 +69,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [adminUser, setAdminUser] = useState<string | null>(null);
   const [showAdminModal, setShowAdminModal] = useState<boolean>(false);
+  const [showMobileSettings, setShowMobileSettings] = useState<boolean>(false);
 
   // Clean up any legacy browser lockscreen flag
   useEffect(() => {
@@ -637,13 +642,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
   };
 
   return (
-    <div
-      className={`${
-        viewMode !== 'calculator'
-          ? 'h-[100dvh] max-h-[100dvh] overflow-hidden overscroll-none'
-          : 'min-h-[100dvh] lg:h-[100dvh] lg:max-h-[100dvh] overflow-y-auto lg:overflow-hidden'
-      } flex flex-col items-center justify-between bg-slate-100 dark:bg-[#020617] sm:bg-slate-200 sm:dark:bg-[#020617] text-slate-900 dark:text-slate-100 font-sans p-0 sm:p-3 lg:py-5 lg:px-5`}
-    >
+    <div className="h-[100dvh] max-h-[100dvh] overflow-hidden overscroll-none flex flex-col items-center justify-between bg-slate-100 dark:bg-[#020617] sm:bg-slate-200 sm:dark:bg-[#020617] text-slate-900 dark:text-slate-100 font-sans p-0 sm:p-3 lg:py-5 lg:px-5">
       {/* ALL-IN-ONE TABLET CHASSIS: SLIM METALLIC SILVER/GRAY OUTER BODY AROUND THIN BLACK BEZEL */}
       <div className="relative w-full max-w-7xl flex-1 min-h-0 flex flex-col sm:p-[4px] lg:p-[5px] sm:rounded-[2rem] sm:bg-gradient-to-b sm:from-slate-300 sm:via-zinc-200 sm:to-slate-400 sm:dark:from-zinc-400 sm:dark:via-zinc-500 sm:dark:to-zinc-700 sm:ring-1 sm:ring-slate-400/90 sm:dark:ring-zinc-400/50 sm:shadow-[0_24px_60px_rgba(0,0,0,0.32)] sm:dark:shadow-[0_24px_64px_rgba(0,0,0,0.65)]">
         {/* AYPED HARDWARE BRAND LOGO EMBEDDED ON THIN TOP BLACK BEZEL (DESKTOP/TABLET ONLY) */}
@@ -700,23 +699,10 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
           <div className="flex-1 min-h-0 w-full flex flex-col gap-2 lg:gap-3 rounded-none sm:rounded-[1.2rem] p-0 sm:p-2.5 lg:p-3 bg-slate-100 dark:bg-slate-950 overflow-y-auto lg:overflow-hidden">
             {/* MESIN KASIR DIGITAL DISPLAY SCREEN */}
             <div className="shrink-0 bg-pos-screen border-b sm:border-3 border-slate-200 dark:border-slate-900 rounded-none sm:rounded-xl p-2 sm:p-3 shadow-none sm:shadow-xl relative overflow-hidden space-y-2">
-              {/* Top Integrated Bar: Clean Logo + Target SA + Share + Home + Theme Toggle */}
+              {/* Top Integrated Bar: Target SA + Tier Badges + Quick Actions */}
               <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 border-b border-slate-200 dark:border-slate-800/80 pb-2 max-w-full">
-                {/* Left: Brand Logo & Target SA Box */}
+                {/* Left: Target SA Box & Tier Reference */}
                 <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap sm:flex-nowrap">
-                  {/* Brand Logo & Clean Name */}
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <img
-                      src="https://i.imgur.com/YWbzvKD.jpg"
-                      alt="OxyKal Logo"
-                      referrerPolicy="no-referrer"
-                      className="w-5 h-5 sm:w-6 sm:h-6 rounded-md object-cover border border-slate-300 dark:border-slate-700 shadow-xs shrink-0"
-                    />
-                    <span className="text-xs sm:text-sm font-black tracking-wider text-slate-900 dark:text-white uppercase leading-none font-mono">
-                      Oxy<span className="text-orange-600 dark:text-orange-400">Kal</span>
-                    </span>
-                  </div>
-
                   {/* Target SA Box */}
                   <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-900/90 border border-slate-300 dark:border-slate-800 px-1.5 py-0.5 rounded-md shrink-0">
                     <Target className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
@@ -815,7 +801,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
 
                   <button
                     onClick={() => setViewMode('media')}
-                    className="p-1 sm:p-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-md transition-colors cursor-pointer shrink-0"
+                    className="hidden sm:inline-flex items-center justify-center p-1 sm:p-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-md transition-colors cursor-pointer shrink-0"
                     title="Buka Media Promo (Brosur & Video)"
                   >
                     <ImageIcon className="w-3.5 h-3.5 shrink-0" />
@@ -823,7 +809,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
 
                   <button
                     onClick={() => setViewMode('home')}
-                    className="p-1 sm:p-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-md transition-colors cursor-pointer shrink-0"
+                    className="hidden sm:inline-flex items-center justify-center p-1 sm:p-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-md transition-colors cursor-pointer shrink-0"
                     title="Kembali ke Beranda Tablet"
                   >
                     <Home className="w-3.5 h-3.5 shrink-0" />
@@ -831,7 +817,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
 
                   <button
                     onClick={onToggleDarkMode}
-                    className="p-1 sm:p-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-md transition-colors cursor-pointer shrink-0"
+                    className="hidden sm:inline-flex items-center justify-center p-1 sm:p-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-md transition-colors cursor-pointer shrink-0"
                     title="Toggle Dark/Light Mode"
                   >
                     {darkMode ? <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" /> : <Moon className="w-3.5 h-3.5 shrink-0" />}
@@ -1331,13 +1317,252 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
             </div>
           </div>
         )}
+
+        {/* MOBILE SETTINGS BOTTOM SHEET (Theme switcher inside Settings) */}
+        {showMobileSettings && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Pengaturan"
+            onClick={() => setShowMobileSettings(false)}
+            className="sm:hidden absolute inset-0 z-40 bg-slate-950/55 backdrop-blur-xs flex flex-col justify-end"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full rounded-t-3xl bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-5 pt-2.5 pb-[calc(4.5rem+env(safe-area-inset-bottom))] shadow-2xl text-slate-900 dark:text-white animate-in slide-in-from-bottom duration-200"
+            >
+              <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700 mx-auto mb-3.5" aria-hidden="true" />
+
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <Settings className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+                  <h2 className="text-sm font-bold tracking-tight">Settings</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowMobileSettings(false)}
+                  className="min-w-[36px] min-h-[36px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center cursor-pointer"
+                  aria-label="Tutup Settings"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Tema Tampilan
+                </span>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (darkMode) onToggleDarkMode();
+                    }}
+                    className={`min-h-[52px] px-3.5 py-2.5 rounded-2xl border flex items-center justify-center gap-2 text-xs font-bold transition-all active:scale-95 cursor-pointer ${
+                      !darkMode
+                        ? 'bg-amber-50 border-amber-400 text-amber-800 shadow-xs'
+                        : 'bg-slate-800/70 border-slate-700 text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    <Sun className={`w-4 h-4 ${!darkMode ? 'text-amber-500' : 'text-amber-300'}`} />
+                    <span>Terang</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!darkMode) onToggleDarkMode();
+                    }}
+                    className={`min-h-[52px] px-3.5 py-2.5 rounded-2xl border flex items-center justify-center gap-2 text-xs font-bold transition-all active:scale-95 cursor-pointer ${
+                      darkMode
+                        ? 'bg-sky-500/15 border-sky-400/70 text-sky-200 shadow-xs'
+                        : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200/70'
+                    }`}
+                  >
+                    <Moon className={`w-4 h-4 ${darkMode ? 'text-sky-300' : 'text-sky-600'}`} />
+                    <span>Gelap</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* PERSISTENT MOBILE BOTTOM NAVBAR (Kalkulator, Media, Admin, Settings, Home) */}
+        <nav
+          aria-label="Navigasi Utama Mobile"
+          className={`sm:hidden relative z-50 shrink-0 w-full border-t backdrop-blur-2xl px-1 pt-1 pb-[max(0.4rem,env(safe-area-inset-bottom))] transition-colors ${
+            viewMode === 'home'
+              ? 'border-white/15 bg-slate-950/85 text-white'
+              : 'border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 text-slate-700 dark:text-white'
+          }`}
+        >
+          <div className="grid grid-cols-5 items-center max-w-md mx-auto gap-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                setShowMobileSettings(false);
+                setViewMode('calculator');
+              }}
+              aria-current={viewMode === 'calculator' ? 'page' : undefined}
+              className={`min-h-[46px] flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
+                viewMode === 'calculator'
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : viewMode === 'home'
+                    ? 'text-white/90 hover:text-white active:bg-white/10'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white active:bg-slate-100 dark:active:bg-white/10'
+              }`}
+              aria-label="Buka Kalkulator"
+            >
+              <Calculator
+                className={`w-[19px] h-[19px] min-[375px]:w-[20px] min-[375px]:h-[20px] ${
+                  viewMode === 'calculator'
+                    ? 'text-emerald-600 dark:text-emerald-300'
+                    : viewMode === 'home'
+                      ? 'text-emerald-300'
+                      : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+                strokeWidth={viewMode === 'calculator' ? 2.2 : 1.9}
+              />
+              <span className="text-[10px] min-[375px]:text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap">
+                Kalkulator
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowMobileSettings(false);
+                setViewMode('media');
+              }}
+              aria-current={viewMode === 'media' ? 'page' : undefined}
+              className={`min-h-[46px] flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400/70 ${
+                viewMode === 'media'
+                  ? 'bg-orange-500/15 text-orange-700 dark:text-orange-300'
+                  : viewMode === 'home'
+                    ? 'text-white/90 hover:text-white active:bg-white/10'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white active:bg-slate-100 dark:active:bg-white/10'
+              }`}
+              aria-label="Buka Media"
+            >
+              <Images
+                className={`w-[19px] h-[19px] min-[375px]:w-[20px] min-[375px]:h-[20px] ${
+                  viewMode === 'media'
+                    ? 'text-orange-600 dark:text-orange-300'
+                    : viewMode === 'home'
+                      ? 'text-orange-300'
+                      : 'text-orange-500 dark:text-orange-400'
+                }`}
+                strokeWidth={viewMode === 'media' ? 2.2 : 1.9}
+              />
+              <span className="text-[10px] min-[375px]:text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap">
+                Media
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowMobileSettings(false);
+                setShowAdminModal(true);
+              }}
+              className={`min-h-[46px] flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
+                isAdmin
+                  ? viewMode === 'home'
+                    ? 'bg-emerald-500/20 text-emerald-200'
+                    : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : viewMode === 'home'
+                    ? 'text-white/90 hover:text-white active:bg-white/10'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white active:bg-slate-100 dark:active:bg-white/10'
+              }`}
+              aria-label={isAdmin ? 'Mode Admin Aktif' : 'Login Admin'}
+            >
+              {isAdmin ? (
+                <UserCheck
+                  className={`w-[19px] h-[19px] min-[375px]:w-[20px] min-[375px]:h-[20px] ${
+                    viewMode === 'home'
+                      ? 'text-emerald-300'
+                      : 'text-emerald-600 dark:text-emerald-300'
+                  }`}
+                  strokeWidth={2.2}
+                />
+              ) : (
+                <User
+                  className={`w-[19px] h-[19px] min-[375px]:w-[20px] min-[375px]:h-[20px] ${
+                    viewMode === 'home'
+                      ? 'text-white/85'
+                      : 'text-slate-500 dark:text-slate-300'
+                  }`}
+                  strokeWidth={1.9}
+                />
+              )}
+              <span className="text-[10px] min-[375px]:text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap">
+                Admin
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowMobileSettings((prev) => !prev)}
+              aria-expanded={showMobileSettings}
+              className={`min-h-[46px] flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 ${
+                showMobileSettings
+                  ? viewMode === 'home'
+                    ? 'bg-sky-500/20 text-sky-200'
+                    : 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                  : viewMode === 'home'
+                    ? 'text-white/90 hover:text-white active:bg-white/10'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white active:bg-slate-100 dark:active:bg-white/10'
+              }`}
+              aria-label="Buka Settings"
+            >
+              <Settings
+                className={`w-[19px] h-[19px] min-[375px]:w-[20px] min-[375px]:h-[20px] ${
+                  showMobileSettings
+                    ? viewMode === 'home'
+                      ? 'text-sky-300'
+                      : 'text-sky-600 dark:text-sky-300'
+                    : viewMode === 'home'
+                      ? 'text-sky-300'
+                      : 'text-slate-500 dark:text-slate-300'
+                }`}
+                strokeWidth={showMobileSettings ? 2.2 : 1.9}
+              />
+              <span className="text-[10px] min-[375px]:text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap">
+                Settings
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowMobileSettings(false);
+                setViewMode('home');
+              }}
+              aria-current={viewMode === 'home' ? 'page' : undefined}
+              className={`min-h-[46px] flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/70 ${
+                viewMode === 'home'
+                  ? 'bg-white/15 text-white'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white active:bg-slate-100 dark:active:bg-white/10'
+              }`}
+              aria-label="Ke Beranda"
+            >
+              <Home
+                className={`w-[19px] h-[19px] min-[375px]:w-[20px] min-[375px]:h-[20px] ${
+                  viewMode === 'home'
+                    ? 'text-white'
+                    : 'text-slate-500 dark:text-slate-300'
+                }`}
+                strokeWidth={viewMode === 'home' ? 2.2 : 1.9}
+              />
+              <span className="text-[10px] min-[375px]:text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap">
+                Home
+              </span>
+            </button>
+          </div>
+        </nav>
       </main>
       </div>
-
-      {/* BOTTOM FOOTER COPYRIGHT */}
-      <footer className="shrink-0 py-1 lg:pt-2 lg:pb-1.5 text-center font-mono font-bold text-[11px] text-slate-500 dark:text-slate-400 tracking-wider uppercase">
-        OXYPAD by E61
-      </footer>
 
       {/* PRINT & EXPORT MODAL */}
       {showShareModal && (

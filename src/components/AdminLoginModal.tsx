@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Lock,
-  Unlock,
   User,
+  UserCheck,
   KeyRound,
   Eye,
   EyeOff,
@@ -231,7 +230,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
       onClick={() => {
         if (!isChecking) onClose();
       }}
-      className={`absolute inset-0 z-50 rounded-none sm:rounded-[1.2rem] bg-slate-950/60 backdrop-blur-md flex items-center justify-center p-4 overflow-hidden transition-opacity duration-300 ease-out ${
+      className={`absolute inset-0 z-[60] rounded-none sm:rounded-[1.2rem] bg-slate-950/60 backdrop-blur-md flex items-center justify-center p-4 overflow-hidden transition-opacity duration-300 ease-out ${
         isVisible ? 'opacity-100' : 'opacity-0 pointer-events-none'
       }`}
     >
@@ -252,7 +251,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                   : 'bg-orange-500/15 text-orange-600 dark:text-orange-400'
               }`}
             >
-              {isAdmin ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+              {isAdmin ? <UserCheck className="w-4 h-4" /> : <User className="w-4 h-4" />}
             </div>
             <div className="min-w-0">
               <h2 className="text-sm font-bold tracking-tight truncate">

@@ -1534,10 +1534,10 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                               setEditingContactItem(item);
                             }}
                             className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-[11px] flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0"
-                            title="Tambah nama & nomor WA ke brosur"
+                            title="Edit brosur"
                           >
-                            <Phone className="w-3.5 h-3.5 shrink-0" />
-                            <span>Edit WA</span>
+                            <Pencil className="w-3.5 h-3.5 shrink-0" />
+                            <span>Edit</span>
                           </button>
                         )}
                         <button
@@ -2003,10 +2003,10 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                         setEditingContactItem(activeItem);
                       }}
                       className="min-h-[40px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer"
-                      title="Tambah nama & nomor WA ke brosur"
+                      title="Edit brosur"
                     >
-                      <Phone className="w-4 h-4 shrink-0" />
-                      <span>Edit WA</span>
+                      <Pencil className="w-4 h-4 shrink-0" />
+                      <span>Edit</span>
                     </button>
                   )}
                   <button

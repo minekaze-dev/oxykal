@@ -124,6 +124,12 @@ function drawRoundedRectPath(
   ctx.closePath();
 }
 
+const WA_BUBBLE_PATH_D =
+  'M12.031 2C6.508 2 2.016 6.492 2.016 12.016c0 1.766.461 3.492 1.336 5.015L2 22l5.109-1.336a9.97 9.97 0 0 0 4.922 1.297h.004c5.52 0 10.012-4.492 10.012-10.016C22.047 6.492 17.555 2 12.031 2z';
+
+const WA_HANDSET_PATH_D =
+  'M17.507 14.307c-.298-.149-1.762-.869-2.035-.969-.273-.099-.472-.149-.67.149-.199.298-.77.969-.943 1.168-.174.199-.348.224-.646.075-.298-.149-1.258-.464-2.397-1.479-.886-.79-1.484-1.766-1.658-2.064-.174-.298-.019-.459.13-.607.134-.133.298-.348.447-.522.149-.174.199-.298.298-.497.099-.199.05-.373-.025-.522-.075-.149-.67-1.615-.919-2.212-.242-.581-.488-.502-.67-.511-.174-.009-.373-.011-.571-.011-.199 0-.522.075-.795.373-.273.298-1.043 1.019-1.043 2.485 0 1.466 1.068 2.882 1.217 3.081.149.199 2.101 3.208 5.091 4.499.711.307 1.266.49 1.699.627.714.227 1.364.195 1.878.118.573-.086 1.762-.72 2.01-1.416.248-.696.248-1.292.174-1.416-.075-.124-.273-.199-.571-.348z';
+
 function drawWaBadge(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -133,31 +139,40 @@ function drawWaBadge(
   outlinePx: number
 ) {
   ctx.save();
-  // Speech bubble outer circle
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  const scale = (radius * 2.3) / 24;
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.translate(-12, -12);
+
+  const bubblePath = new Path2D(WA_BUBBLE_PATH_D);
+  const handsetPath = new Path2D(WA_HANDSET_PATH_D);
+
+  // Outer contrast outline matching text stroke when enabled
   if (outlinePx > 0) {
     ctx.strokeStyle = outlineColor;
-    ctx.lineWidth = Math.max(2, outlinePx * 0.6);
-    ctx.stroke();
+    ctx.lineWidth = Math.max(1.6, (outlinePx * 1.1) / scale);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke(bubblePath);
   }
+
+  // Iconic white WhatsApp outer rim
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill(bubblePath);
+
+  // Iconic WhatsApp green speech bubble interior
+  ctx.save();
+  ctx.translate(12, 12);
+  ctx.scale(0.86, 0.86);
+  ctx.translate(-12, -12);
   ctx.fillStyle = '#25D366';
-  ctx.fill();
+  ctx.fill(bubblePath);
+  ctx.restore();
 
-  // Inner crisp white ring
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius * 0.72, 0, Math.PI * 2);
-  ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = Math.max(1.5, radius * 0.13);
-  ctx.stroke();
+  // Classic white WhatsApp phone handset silhouette
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fill(handsetPath);
 
-  // Minimalist phone handset curve inside
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius * 0.38, Math.PI * 0.18, Math.PI * 0.85, false);
-  ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = Math.max(2, radius * 0.22);
-  ctx.lineCap = 'round';
-  ctx.stroke();
   ctx.restore();
 }
 
@@ -325,7 +340,7 @@ export const BrochureContactEditor: React.FC<BrochureContactEditorProps> = ({
       const strokePx = outlineWidth > 0 ? Math.max(1, outlineWidth * scale * 1.4) : 0;
 
       const fontFamily = '"Inter", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
-      const waIconRadius = showWaIcon && effectiveWa ? mainFontPx * 0.44 : 0;
+      const waIconRadius = showWaIcon && effectiveWa ? mainFontPx * 0.48 : 0;
       const waIconGap = waIconRadius > 0 ? mainFontPx * 0.32 : 0;
 
       // Build lines to render
@@ -635,19 +650,19 @@ export const BrochureContactEditor: React.FC<BrochureContactEditorProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Edit Kontak WA - ${item.title}`}
+      aria-label={`Edit - ${item.title}`}
       onClick={onClose}
-      className="fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-1.5 sm:p-3"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-5xl h-[94dvh] sm:h-[90dvh] rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden text-slate-900 dark:text-slate-100"
+        className="w-[97vw] max-w-[1520px] h-[95dvh] sm:h-[94dvh] rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden text-slate-900 dark:text-slate-100"
       >
         {/* Modal Header */}
         <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
           <div className="min-w-0">
             <h2 className="text-sm sm:text-base font-bold truncate">
-              Edit Kontak WA di Brosur
+              Edit Brosur
             </h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
               {item.title}
@@ -690,7 +705,7 @@ export const BrochureContactEditor: React.FC<BrochureContactEditorProps> = ({
         {/* Body: Live Canvas Preview + Controls */}
         <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
           {/* Preview Stage */}
-          <div className="shrink-0 h-[42%] sm:h-[46%] lg:h-full lg:flex-1 bg-slate-950/95 relative flex flex-col items-center justify-center p-3 sm:p-5 overflow-hidden border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800">
+          <div className="shrink-0 h-[44%] sm:h-[50%] lg:h-full lg:flex-1 bg-slate-950/95 relative flex flex-col items-center justify-center p-2.5 sm:p-4 overflow-hidden border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800">
             {imgLoading ? (
               <div className="flex flex-col items-center gap-2 text-slate-300 text-xs">
                 <Loader2 className="w-6 h-6 animate-spin text-orange-400" />
@@ -710,7 +725,7 @@ export const BrochureContactEditor: React.FC<BrochureContactEditorProps> = ({
                   onPointerCancel={handlePointerUp}
                   className="max-w-full max-h-[calc(100%-26px)] w-auto h-auto object-contain rounded-xl shadow-2xl touch-none cursor-grab active:cursor-grabbing select-none"
                 />
-                <div className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-300/90 select-none">
+                <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-300/90 select-none">
                   <Move className="w-3.5 h-3.5 text-orange-400 shrink-0" />
                   <span>Geser teks langsung di gambar untuk atur posisi</span>
                 </div>
@@ -719,7 +734,7 @@ export const BrochureContactEditor: React.FC<BrochureContactEditorProps> = ({
           </div>
 
           {/* Controls Panel */}
-          <div className="flex-1 lg:flex-none lg:w-[360px] xl:w-[390px] min-h-0 overflow-y-auto p-4 space-y-4 bg-slate-50 dark:bg-slate-950/60">
+          <div className="flex-1 lg:flex-none lg:w-[380px] xl:w-[410px] min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4 bg-slate-50 dark:bg-slate-950/60">
             {/* 1. Nama & Nomor WA */}
             <div className="space-y-2.5">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -734,7 +749,7 @@ export const BrochureContactEditor: React.FC<BrochureContactEditorProps> = ({
                     value={salesName}
                     onChange={(e) => setSalesName(e.target.value)}
                     placeholder="Nama (mis: Budi - Sales Oxygen)"
-                    className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
                   />
                 </div>
                 <div className="relative">
@@ -745,7 +760,7 @@ export const BrochureContactEditor: React.FC<BrochureContactEditorProps> = ({
                     value={waNumber}
                     onChange={(e) => setWaNumber(e.target.value)}
                     placeholder="Nomor WA (mis: 0812-3456-7890)"
-                    className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+                    className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500/40"
                   />
                 </div>
               </div>

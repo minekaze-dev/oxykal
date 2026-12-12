@@ -31,6 +31,7 @@ import {
   UserCheck,
   Settings,
   X,
+  Radio,
 } from 'lucide-react';
 import { BillingPeriod, ISPPackage } from '../types/customer';
 import { MASTER_PACKAGES } from '../data/packages';
@@ -41,6 +42,7 @@ import { loadAllMediaItems } from '../helpers/mediaStorage';
 import { TabletHomeScreen } from './TabletHomeScreen';
 import { AdminLoginModal } from './AdminLoginModal';
 import { MediaHub } from './MediaHub';
+import { FatOxyliteView } from './FatOxyliteView';
 
 export interface SelectedItem {
   id: string;
@@ -80,8 +82,8 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
     }
   }, []);
 
-  // Navigation View Mode: 'home' (Tablet Home Screen) | 'calculator' | 'media'
-  const [viewMode, setViewMode] = useState<'home' | 'calculator' | 'media'>('home');
+  // Navigation View Mode: 'home' (Tablet Home Screen) | 'calculator' | 'media' | 'fat'
+  const [viewMode, setViewMode] = useState<'home' | 'calculator' | 'media' | 'fat'>('home');
   const [mediaCount, setMediaCount] = useState<number>(0);
 
   // Full Screen Web Mode (hides virtual tablet chassis & bezels completely)
@@ -716,6 +718,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
             onToggleDarkMode={onToggleDarkMode}
             onOpenCalculator={() => setViewMode('calculator')}
             onOpenMedia={() => setViewMode('media')}
+            onOpenFat={() => setViewMode('fat')}
             isAdmin={isAdmin}
             onAdminClick={() => setShowAdminModal(true)}
             savedItemCount={selectedItems.length}
@@ -733,6 +736,15 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
             isAdmin={isAdmin}
             onAdminClick={() => setShowAdminModal(true)}
             isFullScreen={isFullScreen}
+          />
+        ) : viewMode === 'fat' ? (
+          <FatOxyliteView
+            darkMode={darkMode}
+            onToggleDarkMode={onToggleDarkMode}
+            onGoHome={() => setViewMode('home')}
+            isFullScreen={isFullScreen}
+            isAdmin={isAdmin}
+            onAdminClick={() => setShowAdminModal(true)}
           />
         ) : (
           /* MAIN CALCULATOR WORKSPACE */
@@ -1470,16 +1482,16 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
           </div>
         )}
 
-        {/* PERSISTENT MOBILE BOTTOM NAVBAR (Kalkulator, Media, Settings, Home) */}
+        {/* PERSISTENT MOBILE BOTTOM NAVBAR (Kalkulator, Media, FAT, Settings, Home) */}
         <nav
           aria-label="Navigasi Utama Mobile"
-          className={`sm:hidden relative z-50 shrink-0 w-full border-t backdrop-blur-2xl px-1.5 pt-1 pb-[max(0.4rem,env(safe-area-inset-bottom))] transition-colors ${
+          className={`sm:hidden relative z-50 shrink-0 w-full border-t backdrop-blur-2xl px-1 pt-1 pb-[max(0.4rem,env(safe-area-inset-bottom))] transition-colors ${
             viewMode === 'home'
               ? 'border-white/15 bg-slate-950/85 text-white'
               : 'border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 text-slate-700 dark:text-white'
           }`}
         >
-          <div className="grid grid-cols-4 items-center max-w-md mx-auto gap-1">
+          <div className="grid grid-cols-5 items-center max-w-md mx-auto gap-0.5">
             <button
               type="button"
               onClick={() => {
@@ -1487,7 +1499,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
                 setViewMode('calculator');
               }}
               aria-current={viewMode === 'calculator' ? 'page' : undefined}
-              className={`min-h-[46px] flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
+              className={`min-h-[46px] flex flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
                 viewMode === 'calculator'
                   ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                   : viewMode === 'home'
@@ -1497,7 +1509,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
               aria-label="Buka Kalkulator"
             >
               <Calculator
-                className={`w-[19px] h-[19px] min-[375px]:w-[20px] min-[375px]:h-[20px] ${
+                className={`w-[18px] h-[18px] min-[375px]:w-[20px] min-[375px]:h-[20px] ${
                   viewMode === 'calculator'
                     ? 'text-emerald-600 dark:text-emerald-300'
                     : viewMode === 'home'
@@ -1506,7 +1518,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
                 }`}
                 strokeWidth={viewMode === 'calculator' ? 2.2 : 1.9}
               />
-              <span className="text-[10px] min-[375px]:text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap">
+              <span className="text-[10px] font-semibold tracking-tight leading-none whitespace-nowrap">
                 Kalkulator
               </span>
             </button>
@@ -1518,7 +1530,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
                 setViewMode('media');
               }}
               aria-current={viewMode === 'media' ? 'page' : undefined}
-              className={`min-h-[46px] flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400/70 ${
+              className={`min-h-[46px] flex flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400/70 ${
                 viewMode === 'media'
                   ? 'bg-orange-500/15 text-orange-700 dark:text-orange-300'
                   : viewMode === 'home'
@@ -1528,7 +1540,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
               aria-label="Buka Media"
             >
               <Images
-                className={`w-[19px] h-[19px] min-[375px]:w-[20px] min-[375px]:h-[20px] ${
+                className={`w-[18px] h-[18px] min-[375px]:w-[20px] min-[375px]:h-[20px] ${
                   viewMode === 'media'
                     ? 'text-orange-600 dark:text-orange-300'
                     : viewMode === 'home'
@@ -1537,8 +1549,39 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
                 }`}
                 strokeWidth={viewMode === 'media' ? 2.2 : 1.9}
               />
-              <span className="text-[10px] min-[375px]:text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap">
+              <span className="text-[10px] font-semibold tracking-tight leading-none whitespace-nowrap">
                 Media
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowMobileSettings(false);
+                setViewMode('fat');
+              }}
+              aria-current={viewMode === 'fat' ? 'page' : undefined}
+              className={`min-h-[46px] flex flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 ${
+                viewMode === 'fat'
+                  ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
+                  : viewMode === 'home'
+                    ? 'text-white/90 hover:text-white active:bg-white/10'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white active:bg-slate-100 dark:active:bg-white/10'
+              }`}
+              aria-label="Buka FAT Oxylite"
+            >
+              <Radio
+                className={`w-[18px] h-[18px] min-[375px]:w-[20px] min-[375px]:h-[20px] ${
+                  viewMode === 'fat'
+                    ? 'text-cyan-600 dark:text-cyan-300'
+                    : viewMode === 'home'
+                      ? 'text-cyan-300'
+                      : 'text-cyan-600 dark:text-cyan-400'
+                }`}
+                strokeWidth={viewMode === 'fat' ? 2.2 : 1.9}
+              />
+              <span className="text-[10px] font-semibold tracking-tight leading-none whitespace-nowrap">
+                FAT
               </span>
             </button>
 
@@ -1546,7 +1589,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
               type="button"
               onClick={() => setShowMobileSettings((prev) => !prev)}
               aria-expanded={showMobileSettings}
-              className={`min-h-[46px] flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 ${
+              className={`min-h-[46px] flex flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 ${
                 showMobileSettings
                   ? viewMode === 'home'
                     ? 'bg-sky-500/20 text-sky-200'
@@ -1558,7 +1601,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
               aria-label="Buka Settings"
             >
               <Settings
-                className={`w-[19px] h-[19px] min-[375px]:w-[20px] min-[375px]:h-[20px] ${
+                className={`w-[18px] h-[18px] min-[375px]:w-[20px] min-[375px]:h-[20px] ${
                   showMobileSettings
                     ? viewMode === 'home'
                       ? 'text-sky-300'
@@ -1569,7 +1612,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
                 }`}
                 strokeWidth={showMobileSettings ? 2.2 : 1.9}
               />
-              <span className="text-[10px] min-[375px]:text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap">
+              <span className="text-[10px] font-semibold tracking-tight leading-none whitespace-nowrap">
                 Settings
               </span>
             </button>
@@ -1581,7 +1624,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
                 setViewMode('home');
               }}
               aria-current={viewMode === 'home' ? 'page' : undefined}
-              className={`min-h-[46px] flex flex-col items-center justify-center gap-1 rounded-xl px-1 py-1 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/70 ${
+              className={`min-h-[46px] flex flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/70 ${
                 viewMode === 'home'
                   ? 'bg-white/15 text-white'
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white active:bg-slate-100 dark:active:bg-white/10'
@@ -1589,14 +1632,14 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
               aria-label="Ke Beranda"
             >
               <Home
-                className={`w-[19px] h-[19px] min-[375px]:w-[20px] min-[375px]:h-[20px] ${
+                className={`w-[18px] h-[18px] min-[375px]:w-[20px] min-[375px]:h-[20px] ${
                   viewMode === 'home'
                     ? 'text-white'
                     : 'text-slate-500 dark:text-slate-300'
                 }`}
                 strokeWidth={viewMode === 'home' ? 2.2 : 1.9}
               />
-              <span className="text-[10px] min-[375px]:text-[11px] font-semibold tracking-tight leading-none whitespace-nowrap">
+              <span className="text-[10px] font-semibold tracking-tight leading-none whitespace-nowrap">
                 Home
               </span>
             </button>

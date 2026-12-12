@@ -12,6 +12,7 @@ import {
   UserCheck,
   Maximize2,
   Minimize2,
+  Radio,
 } from 'lucide-react';
 import tabletWallpaper from '../assets/images/tablet_home_wallpaper_1796777752319.jpg';
 import { TabletWeatherWidget } from './TabletWeatherWidget';
@@ -21,6 +22,7 @@ interface TabletHomeScreenProps {
   onToggleDarkMode: () => void;
   onOpenCalculator: () => void;
   onOpenMedia: () => void;
+  onOpenFat: () => void;
   isAdmin: boolean;
   onAdminClick: () => void;
   savedItemCount: number;
@@ -147,11 +149,40 @@ const MediaPromoAppIcon: React.FC<{ size?: 'lg' | 'dock' | 'dock-lg' }> = ({ siz
   );
 };
 
+/** Custom crisp FAT Oxylite app icon (Tablet/Desktop Dock) with signal/tower motif */
+const FatOxyliteAppIcon: React.FC<{ size?: 'lg' | 'dock' | 'dock-lg' }> = ({ size = 'lg' }) => {
+  const boxClass =
+    size === 'dock'
+      ? 'w-12 h-12 sm:w-14 sm:h-14 rounded-2xl'
+      : size === 'dock-lg'
+        ? 'w-16 h-16 sm:w-[74px] sm:h-[74px] rounded-[22px]'
+        : 'w-20 h-20 sm:w-24 sm:h-24 rounded-[24px]';
+  return (
+    <div
+      className={`relative flex items-center justify-center bg-gradient-to-br from-cyan-500 via-blue-600 to-slate-900 shadow-lg ring-1 ring-white/30 overflow-hidden transition-all duration-200 ${boxClass}`}
+    >
+      <div className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent pointer-events-none" />
+      <div className="relative z-10 flex items-center justify-center text-white">
+        <Radio
+          className={
+            size === 'dock'
+              ? 'w-6 h-6 sm:w-7 sm:h-7 text-cyan-200 drop-shadow-sm'
+              : size === 'dock-lg'
+                ? 'w-8 h-8 sm:w-9 sm:h-9 text-cyan-200 drop-shadow-sm'
+                : 'w-10 h-10 sm:w-11 sm:h-11 text-cyan-200 drop-shadow-sm'
+          }
+        />
+      </div>
+    </div>
+  );
+};
+
 export const TabletHomeScreen: React.FC<TabletHomeScreenProps> = ({
   darkMode,
   onToggleDarkMode,
   onOpenCalculator,
   onOpenMedia,
+  onOpenFat,
   isAdmin,
   onAdminClick,
   savedItemCount,
@@ -217,9 +248,9 @@ export const TabletHomeScreen: React.FC<TabletHomeScreenProps> = ({
         />
       </div>
 
-      {/* 1. TOP STATUS BAR */}
+      {/* 1. TOP STATUS BAR (Hidden on mobile screens as requested) */}
       <div
-        className={`relative z-10 shrink-0 flex items-center justify-between gap-2 px-3.5 sm:px-6 py-1.5 sm:py-2 text-xs font-semibold text-white/95 bg-slate-950/35 backdrop-blur-md ${
+        className={`relative z-10 shrink-0 hidden sm:flex items-center justify-between gap-2 px-3.5 sm:px-6 py-1.5 sm:py-2 text-xs font-semibold text-white/95 bg-slate-950/35 backdrop-blur-md ${
           isFullScreen ? 'rounded-none' : 'sm:rounded-t-[1.2rem]'
         }`}
       >
@@ -348,7 +379,7 @@ export const TabletHomeScreen: React.FC<TabletHomeScreenProps> = ({
             aria-hidden="true"
           />
 
-          {/* CENTER DOCK APP ("menu baru ditengah apps media") */}
+          {/* DOCK APP 2: Media Promo */}
           <button
             type="button"
             onClick={onOpenMedia}
@@ -364,6 +395,31 @@ export const TabletHomeScreen: React.FC<TabletHomeScreenProps> = ({
               }`}
             >
               Media
+            </span>
+          </button>
+
+          {/* Subtle divider */}
+          <div
+            className={`w-px bg-white/15 transition-all ${isFullScreen ? 'h-12' : 'h-9'}`}
+            aria-hidden="true"
+          />
+
+          {/* DOCK APP 3: FAT Oxylite (next to media) */}
+          <button
+            type="button"
+            onClick={onOpenFat}
+            className={`group relative flex flex-col items-center transition-transform hover:-translate-y-1 active:scale-95 cursor-pointer rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
+              isFullScreen ? 'gap-1.5' : 'gap-1'
+            }`}
+            title="Buka Data FAT Oxylite"
+          >
+            <FatOxyliteAppIcon size={isFullScreen ? 'dock-lg' : 'dock'} />
+            <span
+              className={`font-semibold text-white/95 ${
+                isFullScreen ? 'text-xs' : 'text-[10px]'
+              }`}
+            >
+              FAT Oxylite
             </span>
           </button>
 
@@ -414,4 +470,3 @@ export const TabletHomeScreen: React.FC<TabletHomeScreenProps> = ({
     </div>
   );
 };
-

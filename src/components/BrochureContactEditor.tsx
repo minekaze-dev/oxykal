@@ -12,10 +12,12 @@ import {
   Check,
   Loader2,
 } from 'lucide-react';
-import { MediaItem } from '../helpers/mediaStorage';
+import { MediaItem, normalizeDirectImageUrl } from '../helpers/mediaStorage';
 
 interface BrochureContactEditorProps {
   item: MediaItem;
+  selectedVariantId?: string;
+  onSelectVariant?: (variantId: string) => void;
   onClose: () => void;
   onNotify?: (message: string) => void;
 }
@@ -178,10 +180,32 @@ function drawWaBadge(
 
 export const BrochureContactEditor: React.FC<BrochureContactEditorProps> = ({
   item,
+  selectedVariantId,
+  onSelectVariant,
   onClose,
   onNotify,
 }) => {
   const initialPrefs = loadSavedPrefs();
+  const colorVariants =
+    item.colorVariants && item.colorVariants.length > 1 ? item.colorVariants : [];
+  const [localVariantId, setLocalVariantId] = useState<string>(
+    selectedVariantId || colorVariants[0]?.id || 'default'
+  );
+
+  useEffect(() => {
+    if (selectedVariantId) {
+      setLocalVariantId(selectedVariantId);
+    }
+  }, [selectedVariantId]);
+
+  const activeVariant =
+    colorVariants.find((v) => v.id === localVariantId) ?? colorVariants[0] ?? null;
+  const activeImageUrl = normalizeDirectImageUrl(activeVariant?.url || item.url);
+
+  const handleChooseVariant = (variantId: string) => {
+    setLocalVariantId(variantId);
+    onSelectVariant?.(variantId);
+  };
 
   const [salesName, setSalesName] = useState<string>(initialPrefs.salesName);
   const [waNumber, setWaNumber] = useState<string>(initialPrefs.waNumber);
@@ -264,7 +288,10 @@ export const BrochureContactEditor: React.FC<BrochureContactEditorProps> = ({
 
     const loadFromBlob = async () => {
       try {
-        const res = await fetch(item.url, { mode: 'cors' });
+        const res = await fetch(activeImageUrl, {
+          mode: 'cors',
+          referrerPolicy: 'no-referrer',
+        });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const blob = await res.blob();
         if (!active) return;
@@ -282,9 +309,10 @@ export const BrochureContactEditor: React.FC<BrochureContactEditorProps> = ({
         };
         img.src = objectUrl;
       } catch {
-        // Fallback: load directly with crossOrigin anonymous
+        // Fallback: load directly with crossOrigin anonymous & no-referrer
         const img = new Image();
         img.crossOrigin = 'anonymous';
+        img.referrerPolicy = 'no-referrer';
         img.onload = () => {
           if (!active) return;
           setLoadedImg(img);
@@ -295,8 +323,8 @@ export const BrochureContactEditor: React.FC<BrochureContactEditorProps> = ({
           setImgError('Gagal memuat gambar brosur. Coba muat ulang halaman.');
           setImgLoading(false);
         };
-        const sep = item.url.includes('?') ? '&' : '?';
-        img.src = `${item.url}${sep}edit_cb=${Date.now()}`;
+        const sep = activeImageUrl.includes('?') ? '&' : '?';
+        img.src = `${activeImageUrl}${sep}edit_cb=${Date.now()}`;
       }
     };
 
@@ -308,7 +336,7 @@ export const BrochureContactEditor: React.FC<BrochureContactEditorProps> = ({
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [item.url]);
+  }, [activeImageUrl]);
 
   const drawBrochureToCanvas = useCallback(
     (canvas: HTMLCanvasElement, img: HTMLImageElement, showGuide: boolean) => {
@@ -626,7 +654,11 @@ export const BrochureContactEditor: React.FC<BrochureContactEditorProps> = ({
         .replace(/[^a-zA-Z0-9_-]+/g, '_')
         .replace(/^_+|_+$/g, '')
         .slice(0, 60);
-      const downloadName = `${safeBase || 'brosur'}_kontak.png`;
+      const variantSuffix =
+        activeVariant && activeVariant.id !== 'default'
+          ? `_${activeVariant.label.replace(/[^a-zA-Z0-9_-]+/g, '_')}`
+          : '';
+      const downloadName = `${safeBase || 'brosur'}${variantSuffix}_kontak.png`;
       const url = URL.createObjectURL(blob);
 
       const link = document.createElement('a');
@@ -659,14 +691,42 @@ export const BrochureContactEditor: React.FC<BrochureContactEditorProps> = ({
         className="w-[97vw] max-w-[1520px] h-[95dvh] sm:h-[94dvh] rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden text-slate-900 dark:text-slate-100"
       >
         {/* Modal Header */}
-        <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-          <div className="min-w-0">
-            <h2 className="text-sm sm:text-base font-bold truncate">
-              Tambah Nomor HP
-            </h2>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              {item.title}
-            </p>
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+          <div className="min-w-0 flex items-center gap-3">
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-base font-bold truncate">
+                Tambah Nomor HP
+              </h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {item.title}
+                {activeVariant ? ` · Tema ${activeVariant.label}` : ''}
+              </p>
+            </div>
+            {colorVariants.length > 1 && (
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
+                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 hidden sm:inline">
+                  Warna:
+                </span>
+                {colorVariants.map((variant) => {
+                  const isSelected = activeVariant?.id === variant.id;
+                  return (
+                    <button
+                      key={variant.id}
+                      type="button"
+                      onClick={() => handleChooseVariant(variant.id)}
+                      style={{ backgroundColor: variant.color }}
+                      title={`Tema ${variant.label}`}
+                      aria-label={`Pilih warna brosur ${variant.label}`}
+                      className={`w-4 h-4 rounded-full transition-all cursor-pointer border ${
+                        isSelected
+                          ? 'border-white dark:border-slate-900 ring-2 ring-slate-900 dark:ring-white scale-110 shadow-xs'
+                          : 'border-black/20 dark:border-white/30 opacity-80 hover:opacity-100 hover:scale-110'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button

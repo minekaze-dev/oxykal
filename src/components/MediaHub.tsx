@@ -34,6 +34,7 @@ import {
   MediaItem,
   MediaKind,
   MediaCategory,
+  MediaColorVariant,
   TemplateCategory,
   TEMPLATE_CATEGORIES,
   isDefaultTemplateCategory,
@@ -44,6 +45,7 @@ import {
   deleteTemplateCategory,
   normalizeMediaCategory,
   normalizeTemplateCategory,
+  normalizeDirectImageUrl,
   loadAllMediaItems,
   saveMediaFile,
   saveTemplateItem,
@@ -219,11 +221,18 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   const lightboxBackdropDownRef = useRef<boolean>(false);
   const previewObjectUrlRef = useRef<string | null>(null);
 
-  // Inline rename & category edit state (for non-template media)
+  // Inline rename, category & brochure color variant edit state (for non-template media)
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState<string>('');
   const [editingCategory, setEditingCategory] = useState<MediaCategory>('Promo');
+  const [editingColorVariants, setEditingColorVariants] = useState<MediaColorVariant[]>([]);
+  const [newVariantColor, setNewVariantColor] = useState<string>('#F97316');
+  const [newVariantLabel, setNewVariantLabel] = useState<string>('Oren');
+  const [newVariantUrl, setNewVariantUrl] = useState<string>('');
   const [isRenaming, setIsRenaming] = useState<boolean>(false);
+
+  // Active selected color variant per brochure item ID
+  const [selectedVariantByItemId, setSelectedVariantByItemId] = useState<Record<string, string>>({});
 
   // Admin card reorder state (drag-and-drop + quick arrow nudge within same section)
   const [draggingCardId, setDraggingCardId] = useState<string | null>(null);
@@ -801,6 +810,37 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     }, 2000);
   };
 
+  const BROCHURE_COLOR_PRESETS = [
+    { label: 'Oren', color: '#F97316' },
+    { label: 'Hijau', color: '#22C55E' },
+    { label: 'Biru', color: '#3B82F6' },
+    { label: 'Ungu', color: '#8B5CF6' },
+    { label: 'Merah', color: '#EF4444' },
+    { label: 'Kuning', color: '#EAB308' },
+  ] as const;
+
+  const getActiveBrochureVariant = (item: MediaItem) => {
+    const variants =
+      item.kind === 'image' && item.colorVariants && item.colorVariants.length > 1
+        ? item.colorVariants
+        : [];
+    if (variants.length <= 1) {
+      return {
+        variants: [] as MediaColorVariant[],
+        activeVariant: null as MediaColorVariant | null,
+        activeUrl: item.url,
+      };
+    }
+    const selectedId = selectedVariantByItemId[item.id];
+    const activeVariant =
+      variants.find((v) => v.id === selectedId) ?? variants[0];
+    return {
+      variants,
+      activeVariant,
+      activeUrl: normalizeDirectImageUrl(activeVariant.url || item.url),
+    };
+  };
+
   const handleStartRename = (item: MediaItem, e?: React.MouseEvent) => {
     e?.stopPropagation();
     if (item.kind === 'template') {
@@ -811,12 +851,45 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     setEditingId(item.id);
     setEditingTitle(item.title);
     setEditingCategory(normalizeMediaCategory(item.category, item.title));
+    setEditingColorVariants(
+      (item.colorVariants || []).filter((v) => v.id !== 'default')
+    );
+    setNewVariantColor('#F97316');
+    setNewVariantLabel('Oren');
+    setNewVariantUrl('');
   };
 
   const handleCancelRename = (e?: React.MouseEvent) => {
     e?.stopPropagation();
     setEditingId(null);
     setEditingTitle('');
+    setEditingColorVariants([]);
+    setNewVariantUrl('');
+  };
+
+  const handleAddEditingColorVariant = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const cleanedUrl = normalizeDirectImageUrl(newVariantUrl);
+    if (!cleanedUrl || (!cleanedUrl.startsWith('http://') && !cleanedUrl.startsWith('https://'))) {
+      showFeedback('Masukkan link gambar yang valid (https://...).');
+      return;
+    }
+    const cleanLabel = newVariantLabel.trim().slice(0, 30) || 'Warna';
+    setEditingColorVariants((prev) => [
+      ...prev,
+      {
+        id: `color-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        label: cleanLabel,
+        color: newVariantColor,
+        url: cleanedUrl,
+      },
+    ]);
+    setNewVariantUrl('');
+  };
+
+  const handleRemoveEditingColorVariant = (variantId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditingColorVariants((prev) => prev.filter((v) => v.id !== variantId));
   };
 
   const handleSaveRename = async (item: MediaItem, e?: React.MouseEvent | React.FormEvent) => {
@@ -830,8 +903,34 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       return;
     }
     const nextCategory = item.kind === 'video' ? currentCat : editingCategory;
-    if (trimmed === item.title && nextCategory === currentCat) {
+
+    // Auto-include pending URL typed in the color box if admin clicked Save directly
+    let finalExtraVariants = editingColorVariants;
+    if (item.kind === 'image' && newVariantUrl.trim()) {
+      const pendingUrl = normalizeDirectImageUrl(newVariantUrl);
+      if (pendingUrl.startsWith('http://') || pendingUrl.startsWith('https://')) {
+        finalExtraVariants = [
+          ...editingColorVariants,
+          {
+            id: `color-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            label: newVariantLabel.trim().slice(0, 30) || 'Warna',
+            color: newVariantColor,
+            url: pendingUrl,
+          },
+        ];
+      }
+    }
+
+    const existingExtras = (item.colorVariants || []).filter((v) => v.id !== 'default');
+    const colorsChanged =
+      item.kind === 'image' &&
+      JSON.stringify(existingExtras.map((v) => [v.label, v.color, v.url])) !==
+        JSON.stringify(finalExtraVariants.map((v) => [v.label, v.color, v.url]));
+
+    if (trimmed === item.title && nextCategory === currentCat && !colorsChanged) {
       setEditingId(null);
+      setEditingColorVariants([]);
+      setNewVariantUrl('');
       return;
     }
 
@@ -840,16 +939,28 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       const result = await updateMediaMetadata(item, {
         title: trimmed,
         category: nextCategory,
+        ...(item.kind === 'image' && colorsChanged
+          ? { extraColorVariants: finalExtraVariants }
+          : {}),
       });
       setItems((prev) =>
         prev.map((it) =>
           it.id === item.id
-            ? { ...it, title: result.title, category: result.category }
+            ? {
+                ...it,
+                title: result.title,
+                category: result.category,
+                ...(result.colorVariants !== undefined
+                  ? { colorVariants: result.colorVariants }
+                  : {}),
+              }
             : it
         )
       );
       setEditingId(null);
       setEditingTitle('');
+      setEditingColorVariants([]);
+      setNewVariantUrl('');
       showFeedback('Info media berhasil diperbarui.');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Gagal memperbarui media.';
@@ -878,9 +989,15 @@ export const MediaHub: React.FC<MediaHubProps> = ({
 
   const handleDownload = async (item: MediaItem, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    if (!item.url) return;
-    await downloadMediaItem(item);
-    showFeedback(`Mengunduh "${item.fileName || item.title}"...`);
+    const { activeVariant, activeUrl } = getActiveBrochureVariant(item);
+    const targetUrl = activeUrl || item.url;
+    if (!targetUrl) return;
+    const variantLabel =
+      activeVariant && activeVariant.id !== 'default' ? activeVariant.label : undefined;
+    await downloadMediaItem(item, targetUrl, variantLabel);
+    showFeedback(
+      `Mengunduh "${item.title}${variantLabel ? ` (${variantLabel})` : ''}"...`
+    );
   };
 
   const canReorderMedia =
@@ -1345,6 +1462,11 @@ export const MediaHub: React.FC<MediaHubProps> = ({
               const isTemplate = item.kind === 'template';
               const tplCat = isTemplate ? normalizeTemplateCategory(item.category) : null;
               const tplColors = tplCat ? getTemplateCategoryColor(tplCat) : null;
+              const {
+                variants: brochureVariants,
+                activeVariant,
+                activeUrl,
+              } = getActiveBrochureVariant(item);
               const isReorderableCard =
                 canReorderMedia &&
                 typeof sectionPos === 'number' &&
@@ -1490,7 +1612,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                       )
                     ) : item.kind === 'image' ? (
                       <img
-                        src={item.url}
+                        src={activeUrl}
                         alt={item.title}
                         referrerPolicy="no-referrer"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
@@ -1588,6 +1710,74 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                               ))}
                             </div>
                           )}
+
+                          {item.kind === 'image' && (
+                            <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+                              <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                                Warna Brosur (Opsional)
+                              </span>
+                              {editingColorVariants.length > 0 && (
+                                <div className="flex flex-wrap gap-1">
+                                  {editingColorVariants.map((variant) => (
+                                    <span
+                                      key={variant.id}
+                                      className="inline-flex items-center gap-1 pl-1.5 pr-1 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-700 dark:text-slate-200"
+                                    >
+                                      <span
+                                        style={{ backgroundColor: variant.color }}
+                                        className="w-2.5 h-2.5 rounded-full border border-black/15 shrink-0"
+                                      />
+                                      <span>{variant.label}</span>
+                                      <button
+                                        type="button"
+                                        onClick={(e) => handleRemoveEditingColorVariant(variant.id, e)}
+                                        className="p-0.5 rounded-full hover:bg-rose-500/20 hover:text-rose-500 cursor-pointer"
+                                        title={`Hapus tema ${variant.label}`}
+                                      >
+                                        <X className="w-2.5 h-2.5" />
+                                      </button>
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                              <div className="flex items-center gap-1 flex-wrap">
+                                {BROCHURE_COLOR_PRESETS.map((preset) => (
+                                  <button
+                                    key={preset.label}
+                                    type="button"
+                                    onClick={() => {
+                                      setNewVariantColor(preset.color);
+                                      setNewVariantLabel(preset.label);
+                                    }}
+                                    style={{ backgroundColor: preset.color }}
+                                    title={preset.label}
+                                    className={`w-4 h-4 rounded-full border cursor-pointer transition-transform ${
+                                      newVariantColor.toLowerCase() === preset.color.toLowerCase()
+                                        ? 'border-white dark:border-slate-900 ring-2 ring-slate-900 dark:ring-white scale-110'
+                                        : 'border-black/20 opacity-80 hover:opacity-100'
+                                    }`}
+                                  />
+                                ))}
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="url"
+                                  value={newVariantUrl}
+                                  onChange={(e) => setNewVariantUrl(e.target.value)}
+                                  placeholder={`Link gambar ${newVariantLabel}...`}
+                                  className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-orange-500/50"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={handleAddEditingColorVariant}
+                                  className="px-2 py-1 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-orange-500 hover:text-slate-950 text-white text-[10px] font-bold cursor-pointer shrink-0"
+                                  title="Tambah warna brosur"
+                                >
+                                  +
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </form>
                       ) : (
                         <div className="flex items-start justify-between gap-1.5">
@@ -1605,7 +1795,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                               title={
                                 item.kind === 'video'
                                   ? 'Edit judul'
-                                  : 'Edit judul & kategori'
+                                  : 'Edit judul, kategori & warna brosur'
                               }
                             >
                               <Pencil className="w-3.5 h-3.5" />
@@ -1629,35 +1819,70 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                         </div>
                       )}
 
-                      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                        {isTemplate ? (
-                          <>
-                            <span className={`font-semibold truncate ${tplColors?.text || 'text-orange-600'}`}>
-                              {tplCat}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span className="truncate">{item.url ? 'Teks + Gambar' : 'Teks'}</span>
-                          </>
-                        ) : (
-                          <>
-                            {item.kind === 'video' ? (
-                              <span className="font-semibold text-slate-600 dark:text-slate-300">
-                                Video
+                      <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="flex items-center gap-1.5 min-w-0 truncate">
+                          {isTemplate ? (
+                            <>
+                              <span className={`font-semibold truncate ${tplColors?.text || 'text-orange-600'}`}>
+                                {tplCat}
                               </span>
-                            ) : (
-                              <span
-                                className={`font-semibold ${
-                                  normalizeMediaCategory(item.category, item.title) === 'Promo'
-                                    ? 'text-orange-600 dark:text-orange-400'
-                                    : 'text-blue-600 dark:text-blue-400'
-                                }`}
-                              >
-                                {normalizeMediaCategory(item.category, item.title)}
-                              </span>
-                            )}
-                            <span aria-hidden="true">·</span>
-                            <span className="tabular-nums truncate">{formatFileSize(item.size)}</span>
-                          </>
+                              <span aria-hidden="true">·</span>
+                              <span className="truncate">{item.url ? 'Teks + Gambar' : 'Teks'}</span>
+                            </>
+                          ) : (
+                            <>
+                              {item.kind === 'video' ? (
+                                <span className="font-semibold text-slate-600 dark:text-slate-300">
+                                  Video
+                                </span>
+                              ) : (
+                                <span
+                                  className={`font-semibold ${
+                                    normalizeMediaCategory(item.category, item.title) === 'Promo'
+                                      ? 'text-orange-600 dark:text-orange-400'
+                                      : 'text-blue-600 dark:text-blue-400'
+                                  }`}
+                                >
+                                  {normalizeMediaCategory(item.category, item.title)}
+                                </span>
+                              )}
+                              <span aria-hidden="true">·</span>
+                              <span className="tabular-nums truncate">{formatFileSize(item.size)}</span>
+                            </>
+                          )}
+                        </div>
+
+                        {brochureVariants.length > 1 && (
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="ml-auto flex items-center gap-1.5 shrink-0"
+                            title="Pilih warna brosur"
+                          >
+                            {brochureVariants.map((variant) => {
+                              const isSelected = activeVariant?.id === variant.id;
+                              return (
+                                <button
+                                  key={variant.id}
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedVariantByItemId((prev) => ({
+                                      ...prev,
+                                      [item.id]: variant.id,
+                                    }));
+                                  }}
+                                  style={{ backgroundColor: variant.color }}
+                                  title={`Tema ${variant.label}`}
+                                  aria-label={`Pilih warna brosur ${variant.label}`}
+                                  className={`w-3.5 h-3.5 rounded-full transition-all cursor-pointer border ${
+                                    isSelected
+                                      ? 'border-white dark:border-slate-900 ring-2 ring-slate-900 dark:ring-white scale-110 shadow-xs'
+                                      : 'border-black/20 dark:border-white/30 opacity-80 hover:opacity-100 hover:scale-110'
+                                  }`}
+                                />
+                              );
+                            })}
+                          </div>
                         )}
                       </div>
                     </div>
@@ -2147,6 +2372,41 @@ export const MediaHub: React.FC<MediaHubProps> = ({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              {(() => {
+                const { variants: activeVariants, activeVariant: currentVariant } =
+                  getActiveBrochureVariant(activeItem);
+                if (activeVariants.length <= 1) return null;
+                return (
+                  <div className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-white/10 border border-white/15">
+                    <span className="text-[11px] font-semibold text-white/75 hidden sm:inline">
+                      Warna:
+                    </span>
+                    {activeVariants.map((variant) => {
+                      const isSelected = currentVariant?.id === variant.id;
+                      return (
+                        <button
+                          key={variant.id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedVariantByItemId((prev) => ({
+                              ...prev,
+                              [activeItem.id]: variant.id,
+                            }))
+                          }
+                          style={{ backgroundColor: variant.color }}
+                          title={`Tema ${variant.label}`}
+                          aria-label={`Pilih warna brosur ${variant.label}`}
+                          className={`w-4 h-4 rounded-full transition-all cursor-pointer border ${
+                            isSelected
+                              ? 'border-slate-950 ring-2 ring-white scale-115 shadow-sm'
+                              : 'border-white/40 opacity-80 hover:opacity-100 hover:scale-110'
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                );
+              })()}
               {activeItem.kind === 'image' && (
                 <div className="hidden sm:flex items-center gap-1 bg-white/10 rounded-xl p-1">
                   <button
@@ -2381,7 +2641,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                 </div>
               ) : activeItem.kind === 'image' ? (
                 <img
-                  src={activeItem.url}
+                  src={getActiveBrochureVariant(activeItem).activeUrl}
                   alt={activeItem.title}
                   referrerPolicy="no-referrer"
                   onClick={() => setZoom((z) => (z === 1 ? 1.75 : 1))}
@@ -2884,6 +3144,13 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       {editingContactItem && (
         <BrochureContactEditor
           item={editingContactItem}
+          selectedVariantId={selectedVariantByItemId[editingContactItem.id]}
+          onSelectVariant={(variantId) =>
+            setSelectedVariantByItemId((prev) => ({
+              ...prev,
+              [editingContactItem.id]: variantId,
+            }))
+          }
           onClose={() => setEditingContactItem(null)}
           onNotify={showFeedback}
         />

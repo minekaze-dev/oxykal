@@ -14,6 +14,148 @@ export const TEMPLATE_CATEGORIES: string[] = [
 export const TEMPLATE_MIME_TYPE = 'text/oxykal-template';
 const LOCAL_TEMPLATE_CATEGORIES_KEY = 'oxykal_custom_template_categories_v1';
 const LOCAL_TEMPLATE_RENAMES_KEY = 'oxykal_template_category_renames_v1';
+const LOCAL_MEDIA_COLORS_KEY = 'oxykal_media_color_variants_v1';
+
+export interface MediaColorVariant {
+  id: string;
+  label: string;
+  color: string;
+  url: string;
+}
+
+export function normalizeDirectImageUrl(raw?: string): string {
+  const trimmed = (raw || '').trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase();
+    // Convert imgur.com/XXXX.jpg -> i.imgur.com/XXXX.jpg for direct CORS-friendly loading
+    if ((host === 'imgur.com' || host === 'www.imgur.com') && /^\/[a-zA-Z0-9]+\.(jpg|jpeg|png|webp|gif)$/i.test(parsed.pathname)) {
+      return `https://i.imgur.com${parsed.pathname}`;
+    }
+    return parsed.toString();
+  } catch {
+    return trimmed;
+  }
+}
+
+interface StoredColorVariantsPayload {
+  __oxykalColors: 1;
+  baseColor?: string;
+  baseLabel?: string;
+  variants: MediaColorVariant[];
+}
+
+function readLocalMediaColorsMap(): Record<string, StoredColorVariantsPayload> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(LOCAL_MEDIA_COLORS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return parsed as Record<string, StoredColorVariantsPayload>;
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalMediaColorsEntry(itemId: string, payload: StoredColorVariantsPayload | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const map = readLocalMediaColorsMap();
+    if (payload) {
+      map[itemId] = payload;
+    } else {
+      delete map[itemId];
+    }
+    window.localStorage.setItem(LOCAL_MEDIA_COLORS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function parseColorVariantsNote(raw?: string | null): StoredColorVariantsPayload | null {
+  const value = (raw || '').trim();
+  if (!value || !value.startsWith('{') || !value.includes('"__oxykalColors"')) return null;
+  try {
+    const parsed = JSON.parse(value);
+    if (parsed && parsed.__oxykalColors === 1 && Array.isArray(parsed.variants)) {
+      const cleanVariants: MediaColorVariant[] = parsed.variants
+        .filter(
+          (v: unknown): v is MediaColorVariant =>
+            Boolean(v) &&
+            typeof v === 'object' &&
+            typeof (v as MediaColorVariant).url === 'string' &&
+            (v as MediaColorVariant).url.trim().length > 0
+        )
+        .map((v: MediaColorVariant, idx: number) => ({
+          id: typeof v.id === 'string' && v.id.trim() ? v.id.trim() : `var-${idx + 1}`,
+          label: typeof v.label === 'string' && v.label.trim() ? v.label.trim().slice(0, 30) : `Warna ${idx + 1}`,
+          color: typeof v.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.color.trim()) ? v.color.trim() : '#F97316',
+          url: normalizeDirectImageUrl(v.url),
+        }));
+      return {
+        __oxykalColors: 1,
+        baseColor:
+          typeof parsed.baseColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.baseColor.trim())
+            ? parsed.baseColor.trim()
+            : '#4F46E5',
+        baseLabel:
+          typeof parsed.baseLabel === 'string' && parsed.baseLabel.trim()
+            ? parsed.baseLabel.trim().slice(0, 30)
+            : 'Utama',
+        variants: cleanVariants,
+      };
+    }
+  } catch {
+    // ignore malformed note JSON
+  }
+  return null;
+}
+
+function getDefaultBrochureColorVariants(title: string, baseUrl: string): MediaColorVariant[] {
+  const lower = (title || '').toLowerCase();
+  if (lower.includes('oxylite') && lower.includes('stream') && lower.includes('desember')) {
+    return [
+      { id: 'default', label: 'Biru', color: '#4F46E5', url: baseUrl },
+      { id: 'oren', label: 'Oren', color: '#F97316', url: 'https://i.imgur.com/E9we7sV.jpg' },
+      { id: 'hijau', label: 'Hijau', color: '#22C55E', url: 'https://i.imgur.com/48pn7TM.jpg' },
+    ];
+  }
+  if (lower.includes('stream') && lower.includes('desember') && !lower.includes('oxylite')) {
+    return [
+      { id: 'default', label: 'Biru', color: '#4F46E5', url: baseUrl },
+      { id: 'oren', label: 'Oren', color: '#F97316', url: 'https://i.imgur.com/wX0Wjt3.jpg' },
+    ];
+  }
+  return [];
+}
+
+function resolveBrochureColorVariants(
+  itemId: string,
+  title: string,
+  baseUrl: string,
+  note?: string | null
+): MediaColorVariant[] {
+  const dbPayload = parseColorVariantsNote(note);
+  const localMap = readLocalMediaColorsMap();
+  const payload = dbPayload ?? localMap[itemId] ?? null;
+
+  if (payload) {
+    if (payload.variants.length === 0) return [];
+    return [
+      {
+        id: 'default',
+        label: payload.baseLabel || 'Utama',
+        color: payload.baseColor || '#4F46E5',
+        url: baseUrl,
+      },
+      ...payload.variants.filter((v) => v.id !== 'default'),
+    ];
+  }
+
+  return getDefaultBrochureColorVariants(title, baseUrl);
+}
 
 export function isDefaultTemplateCategory(category: string): boolean {
   const lower = category.trim().toLowerCase();
@@ -296,6 +438,7 @@ export interface MediaItem {
   fileName: string;
   templateText?: string;
   templateNote?: string;
+  colorVariants?: MediaColorVariant[];
   size: number;
   createdAt: string;
   url: string;
@@ -440,6 +583,11 @@ function mapSupabaseRow(row: SupabaseMediaRow): MediaItem {
     };
   }
 
+  const colorVariants =
+    row.kind === 'image'
+      ? resolveBrochureColorVariants(row.id, row.title, row.public_url, row.note)
+      : undefined;
+
   return {
     id: row.id,
     title: row.title,
@@ -447,6 +595,7 @@ function mapSupabaseRow(row: SupabaseMediaRow): MediaItem {
     kind: row.kind,
     mimeType: row.mime_type,
     fileName: row.file_name,
+    ...(colorVariants && colorVariants.length > 0 ? { colorVariants } : {}),
     size: Number(row.size) || 0,
     createdAt: row.created_at,
     url: row.public_url,
@@ -664,8 +813,12 @@ export async function saveMediaFile(
 
 export async function updateMediaMetadata(
   item: MediaItem,
-  updates: { title?: string; category?: MediaCategory }
-): Promise<{ title: string; category: MediaCategory }> {
+  updates: {
+    title?: string;
+    category?: MediaCategory;
+    extraColorVariants?: MediaColorVariant[];
+  }
+): Promise<{ title: string; category: MediaCategory; colorVariants?: MediaColorVariant[] }> {
   const cleanTitle = (updates.title ?? item.title).trim().slice(0, 200);
   if (!cleanTitle) {
     throw new Error('Judul media tidak boleh kosong.');
@@ -675,11 +828,66 @@ export async function updateMediaMetadata(
     cleanTitle
   );
 
-  const { data, error } = await supabase
+  let nextColorVariants = item.colorVariants;
+  let noteToSave: string | undefined;
+
+  if (item.kind === 'image' && updates.extraColorVariants !== undefined) {
+    const cleanedExtras: MediaColorVariant[] = updates.extraColorVariants
+      .filter((v) => v.url && v.url.trim().length > 0)
+      .map((v, idx) => ({
+        id: v.id && v.id !== 'default' ? v.id : `color-${Date.now()}-${idx}`,
+        label: (v.label || `Warna ${idx + 1}`).trim().slice(0, 30),
+        color: /^#[0-9a-fA-F]{6}$/.test((v.color || '').trim()) ? v.color.trim() : '#F97316',
+        url: normalizeDirectImageUrl(normalizeSafeHttpUrl(v.url)),
+      }));
+
+    const existingDefault = item.colorVariants?.find((v) => v.id === 'default');
+    const payload: StoredColorVariantsPayload = {
+      __oxykalColors: 1,
+      baseColor: existingDefault?.color || '#4F46E5',
+      baseLabel: existingDefault?.label || 'Utama',
+      variants: cleanedExtras,
+    };
+
+    writeLocalMediaColorsEntry(item.id, payload);
+    noteToSave = JSON.stringify(payload);
+    nextColorVariants =
+      cleanedExtras.length > 0
+        ? [
+            {
+              id: 'default',
+              label: payload.baseLabel || 'Utama',
+              color: payload.baseColor || '#4F46E5',
+              url: item.url,
+            },
+            ...cleanedExtras,
+          ]
+        : [];
+  }
+
+  const updateBody: Record<string, unknown> = {
+    title: cleanTitle,
+    category: cleanCategory,
+  };
+  if (noteToSave !== undefined) {
+    updateBody.note = noteToSave;
+  }
+
+  let { data, error } = await supabase
     .from('media_items')
-    .update({ title: cleanTitle, category: cleanCategory })
+    .update(updateBody)
     .eq('id', item.id)
     .select('id');
+
+  if (error && noteToSave !== undefined && isMissingNoteColumnError(error)) {
+    const fallback = await supabase
+      .from('media_items')
+      .update({ title: cleanTitle, category: cleanCategory })
+      .eq('id', item.id)
+      .select('id');
+    data = fallback.data;
+    error = fallback.error;
+  }
 
   if (error || !Array.isArray(data) || data.length === 0) {
     throw new Error(
@@ -687,7 +895,11 @@ export async function updateMediaMetadata(
     );
   }
 
-  return { title: cleanTitle, category: cleanCategory };
+  return {
+    title: cleanTitle,
+    category: cleanCategory,
+    colorVariants: nextColorVariants,
+  };
 }
 
 export async function persistMediaSectionOrder(
@@ -1042,16 +1254,39 @@ export async function deleteMediaItem(item: MediaItem): Promise<void> {
   }
 }
 
-export async function downloadMediaItem(item: MediaItem): Promise<void> {
-  if (!item.url) return;
+export async function downloadMediaItem(
+  item: MediaItem,
+  overrideUrl?: string,
+  variantLabel?: string
+): Promise<void> {
+  const targetUrl = normalizeDirectImageUrl(overrideUrl || item.url);
+  if (!targetUrl) return;
+
+  const baseFileName = item.fileName || `${item.title}.jpg`;
+  const resolvedDownloadName =
+    variantLabel && variantLabel.trim()
+      ? (() => {
+          const cleanLabel = sanitizeFileName(variantLabel.trim());
+          const match = baseFileName.match(/^(.*?)(\.[a-zA-Z0-9]+)$/);
+          if (match) {
+            return `${match[1]}_${cleanLabel}${match[2]}`;
+          }
+          return `${baseFileName}_${cleanLabel}.jpg`;
+        })()
+      : baseFileName;
+
   try {
-    const response = await fetch(item.url);
+    const response = await fetch(targetUrl, {
+      mode: 'cors',
+      referrerPolicy: 'no-referrer',
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const blob = await response.blob();
     const downloadUrl = URL.createObjectURL(blob);
 
     const link = document.createElement('a');
     link.href = downloadUrl;
-    link.download = item.fileName || `${item.title}.jpg`;
+    link.download = resolvedDownloadName;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -1060,8 +1295,9 @@ export async function downloadMediaItem(item: MediaItem): Promise<void> {
   } catch (err) {
     console.error('Download failed:', err);
     const link = document.createElement('a');
-    link.href = item.url;
-    link.download = item.fileName || `${item.title}.jpg`;
+    link.href = targetUrl;
+    link.download = resolvedDownloadName;
+    link.rel = 'noopener noreferrer';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

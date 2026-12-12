@@ -650,7 +650,7 @@ export const BrochureContactEditor: React.FC<BrochureContactEditorProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`Edit - ${item.title}`}
+      aria-label={`Tambah Nomor HP - ${item.title}`}
       onClick={onClose}
       className="fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-1.5 sm:p-3"
     >
@@ -662,7 +662,7 @@ export const BrochureContactEditor: React.FC<BrochureContactEditorProps> = ({
         <div className="shrink-0 flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
           <div className="min-w-0">
             <h2 className="text-sm sm:text-base font-bold truncate">
-              Edit Brosur
+              Tambah Nomor HP
             </h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
               {item.title}

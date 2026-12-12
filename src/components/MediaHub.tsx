@@ -1526,29 +1526,41 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                       </div>
                     ) : (
                       <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                        {item.kind === 'image' && (
+                        {item.kind === 'image' ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={(e) => handleDownload(item, e)}
+                              className="min-h-[34px] min-w-[34px] rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-600 text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 shadow-xs"
+                              title="Download media"
+                              aria-label="Download media"
+                            >
+                              <Download className="w-3.5 h-3.5 shrink-0" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingContactItem(item);
+                              }}
+                              className="flex-1 min-w-0 min-h-[34px] px-2.5 py-1.5 rounded-xl bg-slate-900 dark:bg-orange-500 hover:bg-slate-800 dark:hover:bg-orange-400 text-white dark:text-slate-950 font-bold text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                              title="Tambah nama & nomor HP ke brosur"
+                            >
+                              <Phone className="w-3.5 h-3.5 shrink-0" />
+                              <span className="truncate">Tambah Nomor HP</span>
+                            </button>
+                          </>
+                        ) : (
                           <button
                             type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setEditingContactItem(item);
-                            }}
-                            className="min-h-[34px] px-2.5 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-[11px] flex items-center justify-center gap-1 transition-colors cursor-pointer shrink-0"
-                            title="Edit brosur"
+                            onClick={(e) => handleDownload(item, e)}
+                            className="flex-1 min-w-0 min-h-[34px] px-2.5 py-1.5 rounded-xl bg-slate-900 dark:bg-orange-500 hover:bg-slate-800 dark:hover:bg-orange-400 text-white dark:text-slate-950 font-semibold text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                            title="Download media"
                           >
-                            <Pencil className="w-3.5 h-3.5 shrink-0" />
-                            <span>Edit</span>
+                            <Download className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">Download</span>
                           </button>
                         )}
-                        <button
-                          type="button"
-                          onClick={(e) => handleDownload(item, e)}
-                          className="flex-1 min-w-0 min-h-[34px] px-2.5 py-1.5 rounded-xl bg-slate-900 dark:bg-orange-500 hover:bg-slate-800 dark:hover:bg-orange-400 text-white dark:text-slate-950 font-semibold text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                          title="Download media"
-                        >
-                          <Download className="w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate">Download</span>
-                        </button>
                         {isAdmin && (
                           <button
                             type="button"
@@ -1995,28 +2007,40 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                 </>
               ) : (
                 <>
-                  {activeItem.kind === 'image' && (
+                  {activeItem.kind === 'image' ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={(e) => handleDownload(activeItem, e)}
+                        className="min-h-[40px] min-w-[40px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center cursor-pointer shadow-xs"
+                        title="Download media"
+                        aria-label="Download media"
+                      >
+                        <Download className="w-4 h-4 shrink-0" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setEditingContactItem(activeItem);
+                        }}
+                        className="min-h-[40px] px-4 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer"
+                        title="Tambah nama & nomor HP ke brosur"
+                      >
+                        <Phone className="w-4 h-4 shrink-0" />
+                        <span>Tambah Nomor HP</span>
+                      </button>
+                    </>
+                  ) : (
                     <button
                       type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEditingContactItem(activeItem);
-                      }}
-                      className="min-h-[40px] px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer"
-                      title="Edit brosur"
+                      onClick={(e) => handleDownload(activeItem, e)}
+                      className="min-h-[40px] px-4 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer"
                     >
-                      <Pencil className="w-4 h-4 shrink-0" />
-                      <span>Edit</span>
+                      <Download className="w-4 h-4 shrink-0" />
+                      <span>Download</span>
                     </button>
                   )}
-                  <button
-                    type="button"
-                    onClick={(e) => handleDownload(activeItem, e)}
-                    className="min-h-[40px] px-4 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 font-bold text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Download className="w-4 h-4 shrink-0" />
-                    <span>Download</span>
-                  </button>
                 </>
               )}
 

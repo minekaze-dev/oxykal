@@ -844,27 +844,12 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
                   </button>
 
                   <button
-                    onClick={() => setViewMode('media')}
-                    className="hidden sm:inline-flex items-center justify-center p-1 sm:p-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-md transition-colors cursor-pointer shrink-0"
-                    title="Buka Media Promo (Brosur & Video)"
-                  >
-                    <ImageIcon className="w-3.5 h-3.5 shrink-0" />
-                  </button>
-
-                  <button
                     onClick={() => setViewMode('home')}
-                    className="hidden sm:inline-flex items-center justify-center p-1 sm:p-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-md transition-colors cursor-pointer shrink-0"
-                    title="Kembali ke Beranda Tablet"
+                    className="hidden sm:inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 font-bold text-xs rounded-lg transition-colors cursor-pointer shrink-0 shadow-xs"
+                    title="Kembali ke Beranda"
                   >
-                    <Home className="w-3.5 h-3.5 shrink-0" />
-                  </button>
-
-                  <button
-                    onClick={onToggleDarkMode}
-                    className="hidden sm:inline-flex items-center justify-center p-1 sm:p-1.5 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-md transition-colors cursor-pointer shrink-0"
-                    title="Toggle Dark/Light Mode"
-                  >
-                    {darkMode ? <Sun className="w-3.5 h-3.5 text-amber-400 shrink-0" /> : <Moon className="w-3.5 h-3.5 shrink-0" />}
+                    <Home className="w-4 h-4 shrink-0" />
+                    <span>Beranda</span>
                   </button>
                 </div>
               </div>

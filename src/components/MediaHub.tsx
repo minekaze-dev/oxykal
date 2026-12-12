@@ -1715,13 +1715,13 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                         )}
                       </div>
                     ) : (
-                      <div className="flex items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <div className="flex items-center gap-1 pt-2 border-t border-slate-100 dark:border-slate-800">
                         {item.kind === 'image' ? (
                           <>
                             <button
                               type="button"
                               onClick={(e) => handleDownload(item, e)}
-                              className="min-h-[34px] min-w-[34px] rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-600 text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 shadow-xs"
+                              className="min-h-[34px] min-w-[30px] px-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-600 text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 shadow-xs"
                               title="Download media"
                               aria-label="Download media"
                             >
@@ -1733,11 +1733,11 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                                 e.stopPropagation();
                                 setEditingContactItem(item);
                               }}
-                              className="flex-1 min-w-0 min-h-[34px] px-2.5 py-1.5 rounded-xl bg-slate-900 dark:bg-orange-500 hover:bg-slate-800 dark:hover:bg-orange-400 text-white dark:text-slate-950 font-bold text-[11px] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                              className="flex-1 min-w-0 min-h-[34px] px-1.5 py-1 rounded-xl bg-slate-900 dark:bg-orange-500 hover:bg-slate-800 dark:hover:bg-orange-400 text-white dark:text-slate-950 font-bold text-[10px] leading-[1.15] tracking-tight flex items-center justify-center gap-1 transition-colors cursor-pointer text-center"
                               title="Tambah nama & nomor HP ke brosur"
                             >
-                              <Phone className="w-3.5 h-3.5 shrink-0" />
-                              <span className="truncate">Tambah Nomor HP</span>
+                              <Phone className="w-3 h-3 shrink-0" />
+                              <span>Tambah Nomor HP</span>
                             </button>
                           </>
                         ) : (
@@ -1755,7 +1755,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                           <button
                             type="button"
                             onClick={(e) => handleDelete(item, e)}
-                            className="min-h-[34px] min-w-[34px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                            className="min-h-[34px] min-w-[30px] px-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-slate-500 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-400 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                             title="Hapus media"
                           >
                             <Trash2 className="w-3.5 h-3.5" />

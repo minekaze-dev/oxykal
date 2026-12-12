@@ -1,8 +1,10 @@
 import { supabase } from '../lib/supabase';
 
 export type MediaKind = 'image' | 'video' | 'document' | 'template';
-export type MediaCategory = 'Promo' | 'Reguler';
+export type MediaCategory = string;
 export type TemplateCategory = string;
+
+export const DEFAULT_MEDIA_CATEGORIES: string[] = ['Promo', 'Reguler'];
 
 export const TEMPLATE_CATEGORIES: string[] = [
   'Promo',
@@ -14,6 +16,8 @@ export const TEMPLATE_CATEGORIES: string[] = [
 export const TEMPLATE_MIME_TYPE = 'text/oxykal-template';
 const LOCAL_TEMPLATE_CATEGORIES_KEY = 'oxykal_custom_template_categories_v1';
 const LOCAL_TEMPLATE_RENAMES_KEY = 'oxykal_template_category_renames_v1';
+const LOCAL_MEDIA_CATEGORIES_KEY = 'oxykal_custom_media_categories_v1';
+const MEDIA_CATEGORY_DB_PREFIX = '__media__:';
 const LOCAL_MEDIA_COLORS_KEY = 'oxykal_media_color_variants_v1';
 
 export interface MediaColorVariant {
@@ -162,10 +166,17 @@ export function isDefaultTemplateCategory(category: string): boolean {
   return TEMPLATE_CATEGORIES.some((def) => def.toLowerCase() === lower);
 }
 
+export function isDefaultMediaCategory(category: string): boolean {
+  const lower = category.trim().toLowerCase();
+  return DEFAULT_MEDIA_CATEGORIES.some((def) => def.toLowerCase() === lower);
+}
+
 export function normalizeMediaCategory(category?: string, title?: string): MediaCategory {
-  const cat = (category || '').trim().toLowerCase();
-  if (cat === 'reguler' || cat.includes('reguler')) return 'Reguler';
-  if (cat === 'promo') return 'Promo';
+  const cleaned = (category || '').trim().replace(/\s+/g, ' ').slice(0, 50);
+  const lower = cleaned.toLowerCase();
+  if (lower === 'reguler') return 'Reguler';
+  if (lower === 'promo') return 'Promo';
+  if (cleaned) return cleaned;
   const t = (title || '').trim().toLowerCase();
   if (t.includes('reguler')) return 'Reguler';
   return 'Promo';
@@ -295,7 +306,7 @@ export async function loadTemplateCategories(): Promise<string[]> {
     const dbNames = Array.isArray(data)
       ? data
           .map((row: { name?: string }) => (typeof row.name === 'string' ? row.name : ''))
-          .filter(Boolean)
+          .filter((name) => Boolean(name) && !name.startsWith(MEDIA_CATEGORY_DB_PREFIX))
           .map((name) => resolveCategoryRename(name, renameMap))
       : [];
 
@@ -427,6 +438,179 @@ export async function deleteTemplateCategory(name: string): Promise<void> {
   if (error && !isMissingTableError(error)) {
     throw new Error(`Gagal menghapus kategori dari database: ${error.message}`);
   }
+}
+
+function readLocalCustomMediaCategories(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(LOCAL_MEDIA_CATEGORIES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+      .map((v) => normalizeMediaCategory(v));
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalCustomMediaCategories(categories: string[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const customOnly = categories.filter((c) => !isDefaultMediaCategory(c));
+    window.localStorage.setItem(LOCAL_MEDIA_CATEGORIES_KEY, JSON.stringify(customOnly));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function mergeMediaCategoryLists(...lists: string[][]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const list of lists) {
+    for (const raw of list) {
+      const clean = (raw || '').trim().replace(/\s+/g, ' ').slice(0, 50);
+      if (!clean) continue;
+      const normalized = normalizeMediaCategory(clean);
+      const key = normalized.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        result.push(normalized);
+      }
+    }
+  }
+  return result;
+}
+
+export async function loadMediaCategories(): Promise<string[]> {
+  const localCustom = readLocalCustomMediaCategories();
+  try {
+    const { data, error } = await supabase
+      .from('template_categories')
+      .select('name')
+      .order('created_at', { ascending: true });
+
+    if (error) {
+      return mergeMediaCategoryLists(DEFAULT_MEDIA_CATEGORIES, localCustom);
+    }
+
+    const dbNames = Array.isArray(data)
+      ? data
+          .map((row: { name?: string }) => (typeof row.name === 'string' ? row.name : ''))
+          .filter((name) => name.startsWith(MEDIA_CATEGORY_DB_PREFIX))
+          .map((name) => name.slice(MEDIA_CATEGORY_DB_PREFIX.length))
+          .filter(Boolean)
+      : [];
+
+    const merged = mergeMediaCategoryLists(DEFAULT_MEDIA_CATEGORIES, dbNames, localCustom);
+    writeLocalCustomMediaCategories(merged);
+    return merged;
+  } catch {
+    return mergeMediaCategoryLists(DEFAULT_MEDIA_CATEGORIES, localCustom);
+  }
+}
+
+export async function createMediaCategory(
+  rawName: string
+): Promise<{ name: string; savedToDatabase: boolean }> {
+  const trimmed = rawName.trim().replace(/\s+/g, ' ').slice(0, 50);
+  if (!trimmed) {
+    throw new Error('Nama kategori tidak boleh kosong.');
+  }
+  const cleanName = normalizeMediaCategory(trimmed);
+  const localBefore = readLocalCustomMediaCategories();
+  const nextLocal = mergeMediaCategoryLists(DEFAULT_MEDIA_CATEGORIES, localBefore, [cleanName]);
+  writeLocalCustomMediaCategories(nextLocal);
+
+  if (isDefaultMediaCategory(cleanName)) {
+    return { name: cleanName, savedToDatabase: true };
+  }
+
+  const { error } = await supabase
+    .from('template_categories')
+    .insert({ name: `${MEDIA_CATEGORY_DB_PREFIX}${cleanName}` });
+
+  if (!error || error.code === '23505') {
+    return { name: cleanName, savedToDatabase: true };
+  }
+
+  if (isMissingTableError(error)) {
+    return { name: cleanName, savedToDatabase: false };
+  }
+
+  return { name: cleanName, savedToDatabase: false };
+}
+
+export async function renameMediaCategory(
+  oldName: string,
+  newRawName: string
+): Promise<{ oldName: string; newName: string }> {
+  const cleanOld = normalizeMediaCategory(oldName);
+  const cleanNew = newRawName.trim().replace(/\s+/g, ' ').slice(0, 50);
+  if (!cleanNew) {
+    throw new Error('Nama kategori tidak boleh kosong.');
+  }
+  if (isDefaultMediaCategory(cleanOld)) {
+    throw new Error('Kategori bawaan tidak dapat diubah.');
+  }
+  if (cleanOld.toLowerCase() === cleanNew.toLowerCase()) {
+    return { oldName: cleanOld, newName: cleanNew };
+  }
+
+  const localBefore = readLocalCustomMediaCategories();
+  const nextLocal = mergeMediaCategoryLists(
+    localBefore.map((c) => (c.toLowerCase() === cleanOld.toLowerCase() ? cleanNew : c)),
+    [cleanNew]
+  );
+  writeLocalCustomMediaCategories(nextLocal);
+
+  await supabase
+    .from('media_items')
+    .update({ category: cleanNew })
+    .neq('mime_type', TEMPLATE_MIME_TYPE)
+    .ilike('category', cleanOld);
+
+  const dbOld = `${MEDIA_CATEGORY_DB_PREFIX}${cleanOld}`;
+  const dbNew = `${MEDIA_CATEGORY_DB_PREFIX}${cleanNew}`;
+  const { data: updatedRows, error: catUpdateError } = await supabase
+    .from('template_categories')
+    .update({ name: dbNew })
+    .ilike('name', dbOld)
+    .select('name');
+
+  if (catUpdateError || !Array.isArray(updatedRows) || updatedRows.length === 0) {
+    if (!isMissingTableError(catUpdateError)) {
+      await supabase.from('template_categories').insert({ name: dbNew });
+      await supabase.from('template_categories').delete().ilike('name', dbOld);
+    }
+  }
+
+  return { oldName: cleanOld, newName: cleanNew };
+}
+
+export async function deleteMediaCategory(name: string): Promise<void> {
+  const cleanName = normalizeMediaCategory(name);
+  if (isDefaultMediaCategory(cleanName)) {
+    throw new Error('Kategori bawaan tidak dapat dihapus.');
+  }
+
+  const localBefore = readLocalCustomMediaCategories();
+  writeLocalCustomMediaCategories(
+    localBefore.filter((c) => c.toLowerCase() !== cleanName.toLowerCase())
+  );
+
+  // Move any items in this custom category back to 'Promo' so nothing disappears
+  await supabase
+    .from('media_items')
+    .update({ category: 'Promo' })
+    .neq('mime_type', TEMPLATE_MIME_TYPE)
+    .ilike('category', cleanName);
+
+  await supabase
+    .from('template_categories')
+    .delete()
+    .ilike('name', `${MEDIA_CATEGORY_DB_PREFIX}${cleanName}`);
 }
 
 export interface MediaItem {

@@ -36,9 +36,16 @@ import {
   MediaCategory,
   MediaColorVariant,
   TemplateCategory,
+  DEFAULT_MEDIA_CATEGORIES,
   TEMPLATE_CATEGORIES,
+  isDefaultMediaCategory,
   isDefaultTemplateCategory,
+  mergeMediaCategoryLists,
   mergeTemplateCategoryLists,
+  loadMediaCategories,
+  createMediaCategory,
+  renameMediaCategory,
+  deleteMediaCategory,
   loadTemplateCategories,
   createTemplateCategory,
   renameTemplateCategory,
@@ -72,8 +79,6 @@ interface MediaHubProps {
 type KindFilterType = 'all' | MediaKind;
 type CategoryFilterType = 'all' | MediaCategory;
 type TemplateCategoryFilterType = 'all' | TemplateCategory;
-
-const MEDIA_CATEGORIES: MediaCategory[] = ['Promo', 'Reguler'];
 
 const CUSTOM_CATEGORY_PALETTES = [
   {
@@ -155,6 +160,31 @@ const getTemplateCategoryColor = (category: TemplateCategory) => {
   }
 };
 
+const getMediaCategoryColor = (category: MediaCategory) => {
+  switch (category.trim().toLowerCase()) {
+    case 'promo':
+      return {
+        text: 'text-orange-600 dark:text-orange-400',
+        lightText: 'text-orange-300',
+        activeBtn: 'bg-orange-500 text-slate-950 border-orange-500',
+      };
+    case 'reguler':
+      return {
+        text: 'text-blue-600 dark:text-blue-400',
+        lightText: 'text-sky-300',
+        activeBtn: 'bg-blue-600 text-white border-blue-600',
+      };
+    default: {
+      let hash = 0;
+      const key = category.trim().toLowerCase();
+      for (let i = 0; i < key.length; i += 1) {
+        hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+      }
+      return CUSTOM_CATEGORY_PALETTES[hash % CUSTOM_CATEGORY_PALETTES.length];
+    }
+  }
+};
+
 export const MediaHub: React.FC<MediaHubProps> = ({
   darkMode,
   onToggleDarkMode,
@@ -210,6 +240,17 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   const [editingCategoryDraft, setEditingCategoryDraft] = useState<string>('');
   const [isRenamingCategory, setIsRenamingCategory] = useState<boolean>(false);
 
+  // Custom media categories state
+  const [storedMediaCategories, setStoredMediaCategories] =
+    useState<string[]>(DEFAULT_MEDIA_CATEGORIES);
+  const [showAddMediaCategoryInput, setShowAddMediaCategoryInput] = useState<boolean>(false);
+  const [newMediaCategoryName, setNewMediaCategoryName] = useState<string>('');
+  const [isAddingMediaCategory, setIsAddingMediaCategory] = useState<boolean>(false);
+  const [editingMediaCategoryName, setEditingMediaCategoryName] = useState<string | null>(null);
+  const [editingMediaCategoryDraft, setEditingMediaCategoryDraft] = useState<string>('');
+  const [isRenamingMediaCategory, setIsRenamingMediaCategory] = useState<boolean>(false);
+  const [showUploadAddCategory, setShowUploadAddCategory] = useState<boolean>(false);
+
   // Brochure WhatsApp Contact Editor state
   const [editingContactItem, setEditingContactItem] = useState<MediaItem | null>(null);
 
@@ -263,11 +304,12 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   useEffect(() => {
     let active = true;
 
-    Promise.all([loadAllMediaItems(), loadTemplateCategories()])
-      .then(([loaded, loadedCategories]) => {
+    Promise.all([loadAllMediaItems(), loadTemplateCategories(), loadMediaCategories()])
+      .then(([loaded, loadedCategories, loadedMediaCats]) => {
         if (!active) return;
         setItems(loaded);
         setStoredTemplateCategories(loadedCategories);
+        setStoredMediaCategories(loadedMediaCats);
         setLoading(false);
       })
       .catch((err) => {
@@ -298,6 +340,11 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       setDraggingCardId(null);
       setDraggingCardKind(null);
       setDragOverCardId(null);
+      setShowAddMediaCategoryInput(false);
+      setNewMediaCategoryName('');
+      setEditingMediaCategoryName(null);
+      setEditingMediaCategoryDraft('');
+      setShowUploadAddCategory(false);
     }
   }, [isAdmin]);
 
@@ -339,7 +386,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
           : normalizeMediaCategory(item.category, item.title);
 
       if (categoryFilter !== 'all') {
-        if (isVideo || cat !== categoryFilter) return false;
+        if (isVideo || cat.toLowerCase() !== categoryFilter.toLowerCase()) return false;
       }
 
       if (searchQuery.trim()) {
@@ -430,22 +477,29 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     };
   }, [items]);
 
+  const allMediaCategories = useMemo(() => {
+    const itemCategories = items
+      .filter((i) => i.kind !== 'template' && i.kind !== 'video' && i.kind !== 'document')
+      .map((i) => normalizeMediaCategory(i.category, i.title));
+    return mergeMediaCategoryLists(storedMediaCategories, itemCategories);
+  }, [items, storedMediaCategories]);
+
   const categoryCounts = useMemo(() => {
+    const byCategory: Record<string, number> = {};
+    for (const cat of allMediaCategories) {
+      byCategory[cat] = kindScopedItems.filter((i) => {
+        if (i.kind === 'video') return false;
+        if (i.kind === 'template') {
+          return normalizeTemplateCategory(i.category).toLowerCase() === cat.toLowerCase();
+        }
+        return normalizeMediaCategory(i.category, i.title).toLowerCase() === cat.toLowerCase();
+      }).length;
+    }
     return {
       all: kindScopedItems.length,
-      Promo: kindScopedItems.filter((i) => {
-        if (i.kind === 'video') return false;
-        if (i.kind === 'template') return normalizeTemplateCategory(i.category) === 'Promo';
-        return normalizeMediaCategory(i.category, i.title) === 'Promo';
-      }).length,
-      Reguler: kindScopedItems.filter(
-        (i) =>
-          i.kind !== 'video' &&
-          i.kind !== 'template' &&
-          normalizeMediaCategory(i.category, i.title) === 'Reguler'
-      ).length,
+      byCategory,
     };
-  }, [kindScopedItems]);
+  }, [kindScopedItems, allMediaCategories]);
 
   const allTemplateCategories = useMemo(() => {
     const itemCategories = items
@@ -478,20 +532,24 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     if (!fileList || fileList.length === 0) return;
     const arr = Array.from(fileList);
     setPendingFiles(arr);
+    setShowUploadAddCategory(false);
+    setNewMediaCategoryName('');
     if (arr.length === 1) {
       const clean = arr[0].name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
       setUploadTitle(clean);
       const lower = clean.toLowerCase();
-      if (lower.includes('reguler')) {
+      if (categoryFilter !== 'all') {
+        setUploadCategory(categoryFilter);
+      } else if (lower.includes('reguler')) {
         setUploadCategory('Reguler');
       } else if (lower.includes('promo')) {
         setUploadCategory('Promo');
       } else {
-        setUploadCategory(categoryFilter === 'Reguler' ? 'Reguler' : 'Promo');
+        setUploadCategory('Promo');
       }
     } else {
       setUploadTitle('');
-      setUploadCategory(categoryFilter === 'Reguler' ? 'Reguler' : 'Promo');
+      setUploadCategory(categoryFilter !== 'all' ? categoryFilter : 'Promo');
     }
     setShowUploadModal(true);
   };
@@ -694,6 +752,146 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       }
       if (templateCategoryFilter.toLowerCase() === cat.toLowerCase()) {
         setTemplateCategoryFilter('all');
+      }
+      showFeedback(`Kategori "${cat}" dihapus.`);
+    } catch (err) {
+      showFeedback(err instanceof Error ? err.message : 'Gagal menghapus kategori.');
+    }
+  };
+
+  const handleAddMediaCategory = async (assignToUpload = false) => {
+    if (!isAdmin) return;
+    const trimmed = newMediaCategoryName.trim().replace(/\s+/g, ' ');
+    if (!trimmed || isAddingMediaCategory) return;
+
+    const existing = allMediaCategories.find(
+      (cat) => cat.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (existing) {
+      if (assignToUpload) {
+        setUploadCategory(existing);
+        setShowUploadAddCategory(false);
+      } else {
+        setCategoryFilter(existing);
+        setShowAddMediaCategoryInput(false);
+      }
+      setNewMediaCategoryName('');
+      showFeedback(`Kategori "${existing}" dipilih.`);
+      return;
+    }
+
+    setIsAddingMediaCategory(true);
+    try {
+      const { name } = await createMediaCategory(trimmed);
+      setStoredMediaCategories((prev) => mergeMediaCategoryLists(prev, [name]));
+      if (assignToUpload) {
+        setUploadCategory(name);
+        setShowUploadAddCategory(false);
+      } else {
+        setCategoryFilter(name);
+        setShowAddMediaCategoryInput(false);
+      }
+      setNewMediaCategoryName('');
+      showFeedback(`Kategori media "${name}" berhasil dibuat.`);
+    } catch (err) {
+      showFeedback(err instanceof Error ? err.message : 'Gagal menambah kategori media.');
+    } finally {
+      setIsAddingMediaCategory(false);
+    }
+  };
+
+  const handleStartEditMediaCategory = (cat: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (!isAdmin || isDefaultMediaCategory(cat)) return;
+    setShowAddMediaCategoryInput(false);
+    setEditingMediaCategoryName(cat);
+    setEditingMediaCategoryDraft(cat);
+  };
+
+  const handleCancelEditMediaCategory = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setEditingMediaCategoryName(null);
+    setEditingMediaCategoryDraft('');
+  };
+
+  const handleConfirmRenameMediaCategory = async () => {
+    if (!isAdmin || !editingMediaCategoryName || isRenamingMediaCategory) return;
+    const trimmed = editingMediaCategoryDraft.trim().replace(/\s+/g, ' ');
+    if (!trimmed) {
+      showFeedback('Nama kategori tidak boleh kosong.');
+      return;
+    }
+    if (trimmed.toLowerCase() === editingMediaCategoryName.toLowerCase()) {
+      setEditingMediaCategoryName(null);
+      setEditingMediaCategoryDraft('');
+      return;
+    }
+
+    const duplicate = allMediaCategories.find(
+      (cat) =>
+        cat.toLowerCase() === trimmed.toLowerCase() &&
+        cat.toLowerCase() !== editingMediaCategoryName.toLowerCase()
+    );
+    if (duplicate) {
+      showFeedback(`Kategori "${duplicate}" sudah ada.`);
+      return;
+    }
+
+    setIsRenamingMediaCategory(true);
+    try {
+      const { oldName, newName } = await renameMediaCategory(editingMediaCategoryName, trimmed);
+      setStoredMediaCategories((prev) =>
+        mergeMediaCategoryLists(
+          prev.map((c) => (c.toLowerCase() === oldName.toLowerCase() ? newName : c))
+        )
+      );
+      setItems((prev) =>
+        prev.map((it) =>
+          it.kind !== 'template' &&
+          it.kind !== 'video' &&
+          normalizeMediaCategory(it.category, it.title).toLowerCase() === oldName.toLowerCase()
+            ? { ...it, category: newName }
+            : it
+        )
+      );
+      if (categoryFilter.toLowerCase() === oldName.toLowerCase()) {
+        setCategoryFilter(newName);
+      }
+      if (uploadCategory.toLowerCase() === oldName.toLowerCase()) {
+        setUploadCategory(newName);
+      }
+      setEditingMediaCategoryName(null);
+      setEditingMediaCategoryDraft('');
+      showFeedback(`Kategori "${oldName}" diubah menjadi "${newName}".`);
+    } catch (err) {
+      showFeedback(err instanceof Error ? err.message : 'Gagal mengubah nama kategori.');
+    } finally {
+      setIsRenamingMediaCategory(false);
+    }
+  };
+
+  const handleDeleteCustomMediaCategory = async (cat: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!isAdmin || isDefaultMediaCategory(cat) || isAddingMediaCategory) return;
+    try {
+      await deleteMediaCategory(cat);
+      setStoredMediaCategories((prev) =>
+        prev.filter((c) => c.toLowerCase() !== cat.toLowerCase())
+      );
+      setItems((prev) =>
+        prev.map((it) =>
+          it.kind !== 'template' &&
+          it.kind !== 'video' &&
+          normalizeMediaCategory(it.category, it.title).toLowerCase() === cat.toLowerCase()
+            ? { ...it, category: 'Promo' }
+            : it
+        )
+      );
+      if (categoryFilter.toLowerCase() === cat.toLowerCase()) {
+        setCategoryFilter('all');
+      }
+      if (uploadCategory.toLowerCase() === cat.toLowerCase()) {
+        setUploadCategory('Promo');
       }
       showFeedback(`Kategori "${cat}" dihapus.`);
     } catch (err) {
@@ -1362,35 +1560,188 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                 Kategori:
               </span>
               <div className="flex items-center gap-1.5">
-                {(
-                  [
-                    { key: 'all', label: 'Semua', count: categoryCounts.all },
-                    { key: 'Promo', label: 'Promo', count: categoryCounts.Promo },
-                    { key: 'Reguler', label: 'Reguler', count: categoryCounts.Reguler },
-                  ] as const
-                ).map((sub) => {
-                  const isActive = categoryFilter === sub.key;
-                  const activeStyle =
-                    sub.key === 'Promo'
-                      ? 'bg-orange-500 text-slate-950 border-orange-500'
-                      : sub.key === 'Reguler'
-                        ? 'bg-blue-600 text-white border-blue-600'
-                        : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 border-slate-900 dark:border-slate-100';
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCategoryFilter('all');
+                    handleCancelEditMediaCategory();
+                  }}
+                  className={`px-3 py-1 rounded-lg text-[11px] font-bold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                    categoryFilter === 'all'
+                      ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 border-slate-900 dark:border-slate-100'
+                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                  }`}
+                >
+                  Semua ({categoryCounts.all})
+                </button>
+
+                {allMediaCategories.map((cat) => {
+                  const isActive = categoryFilter.toLowerCase() === cat.toLowerCase();
+                  const count = categoryCounts.byCategory[cat] ?? 0;
+                  const isCustom = !isDefaultMediaCategory(cat);
+                  const isEditingThis =
+                    editingMediaCategoryName !== null &&
+                    editingMediaCategoryName.toLowerCase() === cat.toLowerCase();
+
+                  if (isEditingThis && isAdmin) {
+                    return (
+                      <div
+                        key={cat}
+                        className="inline-flex items-center gap-1 p-0.5 pl-2 rounded-lg bg-white dark:bg-slate-900 border border-orange-400 shadow-xs shrink-0"
+                      >
+                        <input
+                          type="text"
+                          autoFocus
+                          maxLength={50}
+                          value={editingMediaCategoryDraft}
+                          onChange={(e) => setEditingMediaCategoryDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleConfirmRenameMediaCategory();
+                            } else if (e.key === 'Escape') {
+                              e.preventDefault();
+                              handleCancelEditMediaCategory();
+                            }
+                          }}
+                          disabled={isRenamingMediaCategory}
+                          className="w-28 bg-transparent text-[11px] font-bold text-slate-900 dark:text-white focus:outline-none"
+                          placeholder="Nama kategori..."
+                        />
+                        <button
+                          type="button"
+                          disabled={isRenamingMediaCategory || !editingMediaCategoryDraft.trim()}
+                          onClick={handleConfirmRenameMediaCategory}
+                          className="p-1 rounded-md bg-emerald-500 hover:bg-emerald-600 text-white disabled:opacity-50 cursor-pointer"
+                          title="Simpan nama kategori"
+                        >
+                          <Check className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isRenamingMediaCategory}
+                          onClick={handleCancelEditMediaCategory}
+                          className="p-1 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 cursor-pointer"
+                          title="Batal"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    );
+                  }
+
                   return (
-                    <button
-                      key={sub.key}
-                      type="button"
-                      onClick={() => setCategoryFilter(sub.key)}
-                      className={`px-3 py-1 rounded-lg text-[11px] font-bold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                    <div
+                      key={cat}
+                      className={`inline-flex items-center rounded-lg border transition-all whitespace-nowrap shrink-0 ${
                         isActive
-                          ? activeStyle
+                          ? getMediaCategoryColor(cat).activeBtn
                           : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
                       }`}
                     >
-                      {sub.label} ({sub.count})
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => setCategoryFilter(cat)}
+                        className={`${isAdmin && isCustom ? 'pl-3 pr-1.5' : 'px-3'} py-1 text-[11px] font-bold cursor-pointer`}
+                      >
+                        {cat} ({count})
+                      </button>
+                      {isAdmin && isCustom && (
+                        <div className="flex items-center pr-1 gap-0.5">
+                          <button
+                            type="button"
+                            onClick={(e) => handleStartEditMediaCategory(cat, e)}
+                            className={`p-0.5 rounded transition-colors cursor-pointer ${
+                              isActive
+                                ? 'text-current/80 hover:text-current hover:bg-black/15'
+                                : 'text-slate-400 hover:text-orange-500 hover:bg-orange-500/10'
+                            }`}
+                            title={`Edit nama kategori "${cat}"`}
+                            aria-label={`Edit nama kategori ${cat}`}
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => handleDeleteCustomMediaCategory(cat, e)}
+                            className={`p-0.5 rounded transition-colors cursor-pointer ${
+                              isActive
+                                ? 'text-current/80 hover:text-current hover:bg-black/15'
+                                : 'text-slate-400 hover:text-rose-500 hover:bg-rose-500/10'
+                            }`}
+                            title={`Hapus kategori "${cat}"`}
+                            aria-label={`Hapus kategori ${cat}`}
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   );
                 })}
+
+                {/* Admin-only Create New Category button & inline input */}
+                {isAdmin && (
+                  showAddMediaCategoryInput ? (
+                    <div className="inline-flex items-center gap-1 p-0.5 pl-2.5 rounded-lg bg-white dark:bg-slate-900 border border-orange-400 shadow-xs shrink-0">
+                      <input
+                        type="text"
+                        autoFocus
+                        maxLength={50}
+                        value={newMediaCategoryName}
+                        onChange={(e) => setNewMediaCategoryName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddMediaCategory(false);
+                          } else if (e.key === 'Escape') {
+                            e.preventDefault();
+                            setShowAddMediaCategoryInput(false);
+                            setNewMediaCategoryName('');
+                          }
+                        }}
+                        disabled={isAddingMediaCategory}
+                        placeholder="Nama kategori baru..."
+                        className="w-32 bg-transparent text-[11px] font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={isAddingMediaCategory || !newMediaCategoryName.trim()}
+                        onClick={() => handleAddMediaCategory(false)}
+                        className="p-1 rounded-md bg-emerald-500 hover:bg-emerald-600 text-white disabled:opacity-50 cursor-pointer"
+                        title="Simpan kategori baru"
+                      >
+                        <Check className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isAddingMediaCategory}
+                        onClick={() => {
+                          setShowAddMediaCategoryInput(false);
+                          setNewMediaCategoryName('');
+                        }}
+                        className="p-1 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-300 cursor-pointer"
+                        title="Batal"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleCancelEditMediaCategory();
+                        setNewMediaCategoryName('');
+                        setShowAddMediaCategoryInput(true);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border border-dashed border-orange-400/80 dark:border-orange-500/60 bg-orange-50/70 dark:bg-orange-500/10 text-orange-700 dark:text-orange-300 hover:bg-orange-100 dark:hover:bg-orange-500/20 transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                      title="Buat kategori media baru"
+                    >
+                      <Plus className="w-3.5 h-3.5 shrink-0" />
+                      <span>Kategori Baru</span>
+                    </button>
+                  )
+                )}
               </div>
             </div>
           )
@@ -1693,14 +2044,14 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                             </button>
                           </div>
                           {item.kind !== 'video' && (
-                            <div className="grid grid-cols-2 gap-1">
-                              {MEDIA_CATEGORIES.map((cat) => (
+                            <div className="flex flex-wrap gap-1">
+                              {allMediaCategories.map((cat) => (
                                 <button
                                   key={cat}
                                   type="button"
                                   onClick={() => setEditingCategory(cat)}
-                                  className={`py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                                    editingCategory === cat
+                                  className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                                    editingCategory.toLowerCase() === cat.toLowerCase()
                                       ? 'bg-orange-500 text-slate-950 border-orange-500'
                                       : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                                   }`}
@@ -1838,9 +2189,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                               ) : (
                                 <span
                                   className={`font-semibold ${
-                                    normalizeMediaCategory(item.category, item.title) === 'Promo'
-                                      ? 'text-orange-600 dark:text-orange-400'
-                                      : 'text-blue-600 dark:text-blue-400'
+                                    getMediaCategoryColor(normalizeMediaCategory(item.category, item.title)).text
                                   }`}
                                 >
                                   {normalizeMediaCategory(item.category, item.title)}
@@ -2182,17 +2531,71 @@ export const MediaHub: React.FC<MediaHubProps> = ({
 
             {hasNonVideoPending && (
               <div className="space-y-1.5">
-                <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  Kategori
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {MEDIA_CATEGORIES.map((cat) => (
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    Kategori
+                  </label>
+                  {isAdmin && !showUploadAddCategory && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewMediaCategoryName('');
+                        setShowUploadAddCategory(true);
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-orange-600 dark:text-orange-400 hover:underline cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Kategori Baru</span>
+                    </button>
+                  )}
+                </div>
+
+                {showUploadAddCategory && (
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      autoFocus
+                      maxLength={50}
+                      value={newMediaCategoryName}
+                      onChange={(e) => setNewMediaCategoryName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddMediaCategory(true);
+                        }
+                      }}
+                      placeholder="Nama kategori baru..."
+                      className="flex-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-orange-400 text-xs text-slate-900 dark:text-white focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={isAddingMediaCategory || !newMediaCategoryName.trim()}
+                      onClick={() => handleAddMediaCategory(true)}
+                      className="px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                    >
+                      Simpan
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowUploadAddCategory(false);
+                        setNewMediaCategoryName('');
+                      }}
+                      className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-1.5">
+                  {allMediaCategories.map((cat) => (
                     <button
                       key={cat}
                       type="button"
                       onClick={() => setUploadCategory(cat)}
-                      className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
-                        uploadCategory === cat
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                        uploadCategory.toLowerCase() === cat.toLowerCase()
                           ? 'bg-orange-500 text-slate-950 border-orange-500'
                           : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
                       }`}
@@ -2275,14 +2678,14 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                     placeholder="Nama judul media..."
                   />
                   {activeItem.kind !== 'video' && (
-                    <div className="flex items-center gap-1 bg-white/10 p-1 rounded-xl">
-                      {MEDIA_CATEGORIES.map((cat) => (
+                    <div className="flex flex-wrap items-center gap-1 bg-white/10 p-1 rounded-xl">
+                      {allMediaCategories.map((cat) => (
                         <button
                           key={cat}
                           type="button"
                           onClick={() => setEditingCategory(cat)}
                           className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                            editingCategory === cat
+                            editingCategory.toLowerCase() === cat.toLowerCase()
                               ? 'bg-orange-500 text-slate-950'
                               : 'text-white/80 hover:text-white'
                           }`}
@@ -2354,9 +2757,9 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                     ) : (
                       <span
                         className={`font-semibold ${
-                          normalizeMediaCategory(activeItem.category, activeItem.title) === 'Promo'
-                            ? 'text-orange-300'
-                            : 'text-sky-300'
+                          getMediaCategoryColor(
+                            normalizeMediaCategory(activeItem.category, activeItem.title)
+                          ).lightText
                         }`}
                       >
                         {normalizeMediaCategory(activeItem.category, activeItem.title)}

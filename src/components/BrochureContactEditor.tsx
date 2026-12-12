@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Download,
@@ -678,13 +679,13 @@ export const BrochureContactEditor: React.FC<BrochureContactEditorProps> = ({
     }
   };
 
-  return (
+  const modalContent = (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={`Tambah Nomor HP - ${item.title}`}
       onClick={onClose}
-      className="fixed inset-0 z-[60] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-1.5 sm:p-3"
+      className="fixed inset-0 z-[100] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-1.5 sm:p-3"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -1105,4 +1106,9 @@ export const BrochureContactEditor: React.FC<BrochureContactEditorProps> = ({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined') {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 };

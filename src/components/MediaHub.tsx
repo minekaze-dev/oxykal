@@ -28,6 +28,7 @@ import {
   MessageSquareText,
   Link2,
   Phone,
+  GripVertical,
 } from 'lucide-react';
 import {
   MediaItem,
@@ -48,6 +49,7 @@ import {
   saveTemplateItem,
   updateTemplateItem,
   updateMediaMetadata,
+  persistMediaSectionOrder,
   deleteMediaItem,
   downloadMediaItem,
   formatFileSize,
@@ -223,6 +225,12 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   const [editingCategory, setEditingCategory] = useState<MediaCategory>('Promo');
   const [isRenaming, setIsRenaming] = useState<boolean>(false);
 
+  // Admin card reorder state (drag-and-drop + quick arrow nudge within same section)
+  const [draggingCardId, setDraggingCardId] = useState<string | null>(null);
+  const [draggingCardKind, setDraggingCardKind] = useState<MediaKind | null>(null);
+  const [dragOverCardId, setDragOverCardId] = useState<string | null>(null);
+  const [isSavingOrder, setIsSavingOrder] = useState<boolean>(false);
+
   const showFeedback = (msg: string) => {
     setFeedback(msg);
     setTimeout(() => {
@@ -278,6 +286,9 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       setEditingId(null);
       setEditingTitle('');
       setIsDragging(false);
+      setDraggingCardId(null);
+      setDraggingCardKind(null);
+      setDragOverCardId(null);
     }
   }, [isAdmin]);
 
@@ -872,11 +883,79 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     showFeedback(`Mengunduh "${item.fileName || item.title}"...`);
   };
 
+  const canReorderMedia =
+    isAdmin &&
+    !searchQuery.trim() &&
+    (kindFilter === 'all'
+      ? categoryFilter === 'all'
+      : kindFilter === 'template'
+        ? templateCategoryFilter === 'all'
+        : categoryFilter === 'all');
+
+  const reorderWithinSameKind = async (
+    targetKind: MediaKind,
+    sourceId: string,
+    targetId: string
+  ) => {
+    if (!isAdmin || isSavingOrder || sourceId === targetId) return;
+
+    const kindItems = items.filter((it) => it.kind === targetKind);
+    const fromIdx = kindItems.findIndex((it) => it.id === sourceId);
+    const toIdx = kindItems.findIndex((it) => it.id === targetId);
+    if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
+
+    const reorderedKind = [...kindItems];
+    const [moved] = reorderedKind.splice(fromIdx, 1);
+    reorderedKind.splice(toIdx, 0, moved);
+
+    const previousItems = items;
+    // Replace targetKind slots in-place so other kinds stay untouched and item categories never change
+    let cursor = 0;
+    const optimisticItems = items.map((it) => {
+      if (it.kind === targetKind) {
+        const nextItem = reorderedKind[cursor];
+        cursor += 1;
+        return nextItem;
+      }
+      return it;
+    });
+
+    setItems(optimisticItems);
+    setIsSavingOrder(true);
+    try {
+      const persistedKind = await persistMediaSectionOrder(reorderedKind);
+      const persistedById = new Map(persistedKind.map((it) => [it.id, it]));
+      setItems((prev) => prev.map((it) => persistedById.get(it.id) ?? it));
+      showFeedback('Urutan posisi berhasil disimpan.');
+    } catch (err) {
+      setItems(previousItems);
+      showFeedback(err instanceof Error ? err.message : 'Gagal menyimpan urutan posisi.');
+    } finally {
+      setIsSavingOrder(false);
+    }
+  };
+
+  const handleNudgeCardOrder = (
+    item: MediaItem,
+    direction: -1 | 1,
+    e: React.MouseEvent
+  ) => {
+    e.stopPropagation();
+    if (!canReorderMedia || isSavingOrder) return;
+    const kindItems = items.filter((it) => it.kind === item.kind);
+    const currentIdx = kindItems.findIndex((it) => it.id === item.id);
+    const targetIdx = currentIdx + direction;
+    if (currentIdx === -1 || targetIdx < 0 || targetIdx >= kindItems.length) return;
+    void reorderWithinSameKind(item.kind, item.id, kindItems[targetIdx].id);
+  };
+
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setIsDragging(false);
-    if (!isAdmin) return;
-    handleFilesSelected(e.dataTransfer.files);
+    if (!isAdmin || draggingCardId) return;
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      handleFilesSelected(e.dataTransfer.files);
+    }
   };
 
   const formatDateShort = (iso: string) => {
@@ -894,12 +973,13 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   return (
     <div
       onDragOver={(e) => {
-        if (!isAdmin) return;
+        if (!isAdmin || draggingCardId) return;
+        if (!Array.from(e.dataTransfer.types || []).includes('Files')) return;
         e.preventDefault();
         setIsDragging(true);
       }}
       onDragLeave={(e) => {
-        if (!isAdmin) return;
+        if (!isAdmin || draggingCardId) return;
         if (e.currentTarget === e.target) setIsDragging(false);
       }}
       onDrop={handleDrop}
@@ -1256,22 +1336,132 @@ export const MediaHub: React.FC<MediaHubProps> = ({
           </div>
         ) : (
           (() => {
-            const renderMediaCard = (item: MediaItem, idx: number) => {
+            const renderMediaCard = (
+              item: MediaItem,
+              idx: number,
+              sectionPos?: number,
+              sectionTotal?: number
+            ) => {
               const isTemplate = item.kind === 'template';
               const tplCat = isTemplate ? normalizeTemplateCategory(item.category) : null;
               const tplColors = tplCat ? getTemplateCategoryColor(tplCat) : null;
+              const isReorderableCard =
+                canReorderMedia &&
+                typeof sectionPos === 'number' &&
+                typeof sectionTotal === 'number' &&
+                sectionTotal > 1;
+              const isBeingDragged = draggingCardId === item.id;
+              const isValidDropTarget =
+                isReorderableCard &&
+                dragOverCardId === item.id &&
+                draggingCardId !== null &&
+                draggingCardId !== item.id &&
+                draggingCardKind === item.kind;
 
               return (
                 <article
                   key={item.id}
+                  draggable={isReorderableCard && editingId !== item.id && !isSavingOrder}
+                  onDragStart={(e) => {
+                    if (!isReorderableCard || editingId === item.id || isSavingOrder) {
+                      e.preventDefault();
+                      return;
+                    }
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', item.id);
+                    setDraggingCardId(item.id);
+                    setDraggingCardKind(item.kind);
+                    setDragOverCardId(null);
+                  }}
+                  onDragOver={(e) => {
+                    if (!isReorderableCard || !draggingCardId || draggingCardKind !== item.kind) {
+                      return;
+                    }
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.dataTransfer.dropEffect = 'move';
+                    if (dragOverCardId !== item.id) {
+                      setDragOverCardId(item.id);
+                    }
+                  }}
+                  onDragLeave={(e) => {
+                    if (dragOverCardId === item.id && !e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                      setDragOverCardId(null);
+                    }
+                  }}
+                  onDrop={(e) => {
+                    if (!isReorderableCard || !draggingCardId || draggingCardKind !== item.kind) {
+                      return;
+                    }
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const sourceId = draggingCardId;
+                    setDraggingCardId(null);
+                    setDraggingCardKind(null);
+                    setDragOverCardId(null);
+                    if (sourceId && sourceId !== item.id) {
+                      void reorderWithinSameKind(item.kind, sourceId, item.id);
+                    }
+                  }}
+                  onDragEnd={() => {
+                    setDraggingCardId(null);
+                    setDraggingCardKind(null);
+                    setDragOverCardId(null);
+                  }}
                   onClick={() => {
                     setActiveIndex(idx);
                     setZoom(1);
                   }}
-                  className="group rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs hover:shadow-md hover:border-orange-400/60 transition-all cursor-pointer flex flex-col"
+                  className={`group rounded-2xl bg-white dark:bg-slate-900 border overflow-hidden shadow-xs hover:shadow-md transition-all cursor-pointer flex flex-col ${
+                    isBeingDragged
+                      ? 'opacity-45 scale-[0.98] border-orange-400 ring-2 ring-orange-400/50'
+                      : isValidDropTarget
+                        ? 'border-orange-500 ring-2 ring-orange-500 shadow-lg scale-[1.02]'
+                        : 'border-slate-200 dark:border-slate-800 hover:border-orange-400/60'
+                  }`}
                 >
                   {/* Thumbnail Preview */}
                   <div className="relative aspect-[4/3] bg-slate-100 dark:bg-slate-950 overflow-hidden">
+                    {isReorderableCard && (
+                      <>
+                        {/* Admin drag handle + position badge */}
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute top-2 left-2 z-20 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-950/75 backdrop-blur-sm border border-white/15 text-white text-[10px] font-bold shadow-sm cursor-grab active:cursor-grabbing select-none"
+                          title="Seret untuk mengubah posisi urutan"
+                        >
+                          <GripVertical className="w-3 h-3 text-orange-400 shrink-0" />
+                          <span className="tabular-nums">#{sectionPos + 1}</span>
+                        </div>
+
+                        {/* Quick left / right order nudge buttons */}
+                        <div
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute top-2 right-2 z-20 inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-950/75 backdrop-blur-sm border border-white/15 shadow-sm"
+                        >
+                          <button
+                            type="button"
+                            disabled={sectionPos === 0 || isSavingOrder}
+                            onClick={(e) => handleNudgeCardOrder(item, -1, e)}
+                            className="p-1 rounded-md text-white hover:bg-white/20 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                            title="Geser ke kiri (lebih awal)"
+                            aria-label="Geser ke kiri"
+                          >
+                            <ChevronLeft className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={sectionPos === sectionTotal - 1 || isSavingOrder}
+                            onClick={(e) => handleNudgeCardOrder(item, 1, e)}
+                            className="p-1 rounded-md text-white hover:bg-white/20 disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                            title="Geser ke kanan (lebih akhir)"
+                            aria-label="Geser ke kanan"
+                          >
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </>
+                    )}
                     {isTemplate ? (
                       item.url ? (
                         <img
@@ -1622,17 +1812,31 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                             : ''
                         }
                       >
-                        <div className="flex items-center gap-2 mb-3">
-                          <SectionIcon className={`w-4 h-4 shrink-0 ${section.accent}`} />
-                          <h3 className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">
-                            {section.label}
-                          </h3>
-                          <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 tabular-nums">
-                            ({section.entries.length})
-                          </span>
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                          <div className="flex items-center gap-2">
+                            <SectionIcon className={`w-4 h-4 shrink-0 ${section.accent}`} />
+                            <h3 className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100">
+                              {section.label}
+                            </h3>
+                            <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 tabular-nums">
+                              ({section.entries.length})
+                            </span>
+                          </div>
+                          {canReorderMedia && section.entries.length > 1 && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                              <GripVertical className="w-3.5 h-3.5 text-orange-500 shrink-0" />
+                              <span>
+                                {isSavingOrder
+                                  ? 'Menyimpan urutan...'
+                                  : 'Seret kartu atau pakai panah untuk atur urutan'}
+                              </span>
+                            </span>
+                          )}
                         </div>
                         <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
-                          {section.entries.map(({ item, idx }) => renderMediaCard(item, idx))}
+                          {section.entries.map(({ item, idx }, sectionPos) =>
+                            renderMediaCard(item, idx, sectionPos, section.entries.length)
+                          )}
                         </div>
                       </section>
                     );
@@ -1643,7 +1847,9 @@ export const MediaHub: React.FC<MediaHubProps> = ({
 
             return (
               <div className="grid grid-cols-1 xs:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3.5">
-                {filteredItems.map((item, idx) => renderMediaCard(item, idx))}
+                {filteredItems.map((item, idx) =>
+                  renderMediaCard(item, idx, idx, filteredItems.length)
+                )}
                 {kindFilter === 'template' && (
                   <button
                     type="button"

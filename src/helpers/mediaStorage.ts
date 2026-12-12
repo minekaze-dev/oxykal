@@ -690,6 +690,49 @@ export async function updateMediaMetadata(
   return { title: cleanTitle, category: cleanCategory };
 }
 
+export async function persistMediaSectionOrder(
+  orderedItems: MediaItem[]
+): Promise<MediaItem[]> {
+  if (orderedItems.length <= 1) return orderedItems;
+
+  const parsedTimes = orderedItems
+    .map((it) => Date.parse(it.createdAt))
+    .filter((ms) => Number.isFinite(ms));
+  const nowMs = Date.now();
+  const baseMs = Math.min(
+    nowMs,
+    parsedTimes.length > 0 ? Math.max(...parsedTimes) : nowMs
+  );
+
+  // Assign strictly descending timestamps (1s apart) so Supabase ORDER BY created_at DESC
+  // preserves the exact admin-defined order without modifying category or kind.
+  const updatedItems = orderedItems.map((item, idx) => ({
+    ...item,
+    createdAt: new Date(baseMs - idx * 1000).toISOString(),
+  }));
+
+  const results = await Promise.all(
+    updatedItems.map((item) =>
+      supabase
+        .from('media_items')
+        .update({ created_at: item.createdAt })
+        .eq('id', item.id)
+        .select('id')
+    )
+  );
+
+  const failed = results.find(
+    (res) => res.error || !Array.isArray(res.data) || res.data.length === 0
+  );
+  if (failed) {
+    throw new Error(
+      `Gagal menyimpan urutan ke Supabase${failed.error ? `: ${failed.error.message}` : '.'}`
+    );
+  }
+
+  return updatedItems;
+}
+
 function normalizeSafeHttpUrl(raw?: string): string {
   const trimmed = (raw || '').trim();
   if (!trimmed) return '';

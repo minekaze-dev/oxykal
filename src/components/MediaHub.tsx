@@ -1030,8 +1030,15 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       };
     }
     const selectedId = selectedVariantByItemId[item.id];
+    const orangeDefault = variants.find(
+      (v) =>
+        v.id.toLowerCase() === 'oren' ||
+        v.label.toLowerCase().includes('oren') ||
+        v.label.toLowerCase().includes('orange') ||
+        v.color.toLowerCase() === '#f97316'
+    );
     const activeVariant =
-      variants.find((v) => v.id === selectedId) ?? variants[0];
+      variants.find((v) => v.id === selectedId) ?? orangeDefault ?? variants[0];
     return {
       variants,
       activeVariant,

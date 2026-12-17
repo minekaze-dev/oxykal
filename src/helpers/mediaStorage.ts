@@ -149,7 +149,13 @@ function sanitizeBrochureColorVariants(variants: MediaColorVariant[]): MediaColo
 
 function getDefaultBrochureColorVariants(title: string, baseUrl: string): MediaColorVariant[] {
   const lower = (title || '').toLowerCase();
-  if (lower.includes('oxylite') && lower.includes('akhir tahun')) {
+  if (
+    lower.includes('oxylite') &&
+    lower.includes('akhir tahun') &&
+    !lower.includes('tanpa') &&
+    !lower.includes('20, 30') &&
+    !lower.includes('20,30')
+  ) {
     return [
       { id: 'default', label: 'Oren', color: '#F97316', url: baseUrl },
       { id: 'ungu', label: 'Ungu', color: '#8B5CF6', url: 'https://i.imgur.com/nBJCvcR.jpg' },

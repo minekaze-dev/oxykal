@@ -778,6 +778,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
 
   const openEditTemplateModal = (item: MediaItem, e?: React.MouseEvent) => {
     e?.stopPropagation();
+    if (!isAdmin) return;
     revokePreviewObjectUrl();
     setEditingTemplate(item);
     setTemplateTitle(item.title);
@@ -1102,6 +1103,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   const handleSaveTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSavingTemplate) return;
+    if (editingTemplate && !isAdmin) return;
     if (!templateTitle.trim()) {
       showFeedback('Judul template tidak boleh kosong.');
       return;
@@ -2560,15 +2562,17 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                           <span className="truncate">{copiedId === item.id ? 'Tersalin' : 'Salin Teks'}</span>
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={(e) => openEditTemplateModal(item, e)}
-                          className="min-h-[34px] min-w-[34px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-orange-100 dark:hover:bg-orange-500/20 text-slate-600 hover:text-orange-600 dark:text-slate-300 dark:hover:text-orange-400 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-                          title="Edit template"
-                          aria-label="Edit template"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={(e) => openEditTemplateModal(item, e)}
+                            className="min-h-[34px] min-w-[34px] rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-orange-100 dark:hover:bg-orange-500/20 text-slate-600 hover:text-orange-600 dark:text-slate-300 dark:hover:text-orange-400 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                            title="Edit template"
+                            aria-label="Edit template"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        )}
 
                         {item.url && (
                           <button
@@ -3235,7 +3239,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                     </span>
                   )}
                   <h2 className="text-sm sm:text-base font-bold truncate">{activeItem.title}</h2>
-                  {(activeItem.kind === 'template' || isAdmin) && (
+                  {isAdmin && (
                     <button
                       type="button"
                       onClick={(e) => handleStartRename(activeItem, e)}
@@ -3539,14 +3543,16 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                         <span>{copiedId === activeItem.id ? 'Teks Tersalin!' : 'Salin Teks'}</span>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={(e) => openEditTemplateModal(activeItem, e)}
-                        className="min-h-[42px] px-4 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                      >
-                        <Pencil className="w-4 h-4 shrink-0" />
-                        <span>Edit Template</span>
-                      </button>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={(e) => openEditTemplateModal(activeItem, e)}
+                          className="min-h-[42px] px-4 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-900 dark:text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                        >
+                          <Pencil className="w-4 h-4 shrink-0" />
+                          <span>Edit Template</span>
+                        </button>
+                      )}
 
                       {activeItem.url && (
                         <button

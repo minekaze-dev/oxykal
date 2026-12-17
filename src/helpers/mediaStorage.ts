@@ -47,7 +47,8 @@ interface StoredColorVariantsPayload {
   __oxykalColors: 1;
   baseColor?: string;
   baseLabel?: string;
-  variants: MediaColorVariant[];
+  variants?: MediaColorVariant[];
+  isNew?: boolean;
 }
 
 function readLocalMediaColorsMap(): Record<string, StoredColorVariantsPayload> {
@@ -83,21 +84,24 @@ function parseColorVariantsNote(raw?: string | null): StoredColorVariantsPayload
   if (!value || !value.startsWith('{') || !value.includes('"__oxykalColors"')) return null;
   try {
     const parsed = JSON.parse(value);
-    if (parsed && parsed.__oxykalColors === 1 && Array.isArray(parsed.variants)) {
-      const cleanVariants: MediaColorVariant[] = parsed.variants
-        .filter(
-          (v: unknown): v is MediaColorVariant =>
-            Boolean(v) &&
-            typeof v === 'object' &&
-            typeof (v as MediaColorVariant).url === 'string' &&
-            (v as MediaColorVariant).url.trim().length > 0
-        )
-        .map((v: MediaColorVariant, idx: number) => ({
-          id: typeof v.id === 'string' && v.id.trim() ? v.id.trim() : `var-${idx + 1}`,
-          label: typeof v.label === 'string' && v.label.trim() ? v.label.trim().slice(0, 30) : `Warna ${idx + 1}`,
-          color: typeof v.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.color.trim()) ? v.color.trim() : '#F97316',
-          url: normalizeDirectImageUrl(v.url),
-        }));
+    if (parsed && parsed.__oxykalColors === 1) {
+      const hasVariantsArray = Array.isArray(parsed.variants);
+      const cleanVariants: MediaColorVariant[] | undefined = hasVariantsArray
+        ? parsed.variants
+            .filter(
+              (v: unknown): v is MediaColorVariant =>
+                Boolean(v) &&
+                typeof v === 'object' &&
+                typeof (v as MediaColorVariant).url === 'string' &&
+                (v as MediaColorVariant).url.trim().length > 0
+            )
+            .map((v: MediaColorVariant, idx: number) => ({
+              id: typeof v.id === 'string' && v.id.trim() ? v.id.trim() : `var-${idx + 1}`,
+              label: typeof v.label === 'string' && v.label.trim() ? v.label.trim().slice(0, 30) : `Warna ${idx + 1}`,
+              color: typeof v.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.color.trim()) ? v.color.trim() : '#F97316',
+              url: normalizeDirectImageUrl(v.url),
+            }))
+        : undefined;
       return {
         __oxykalColors: 1,
         baseColor:
@@ -108,7 +112,8 @@ function parseColorVariantsNote(raw?: string | null): StoredColorVariantsPayload
           typeof parsed.baseLabel === 'string' && parsed.baseLabel.trim()
             ? parsed.baseLabel.trim().slice(0, 30)
             : 'Utama',
-        variants: cleanVariants,
+        ...(cleanVariants !== undefined ? { variants: cleanVariants } : {}),
+        ...(typeof parsed.isNew === 'boolean' ? { isNew: parsed.isNew } : {}),
       };
     }
   } catch {
@@ -143,9 +148,15 @@ function resolveBrochureColorVariants(
 ): MediaColorVariant[] {
   const dbPayload = parseColorVariantsNote(note);
   const localMap = readLocalMediaColorsMap();
-  const payload = dbPayload ?? localMap[itemId] ?? null;
+  const localPayload = localMap[itemId] ?? null;
+  const payload =
+    dbPayload && dbPayload.variants !== undefined
+      ? dbPayload
+      : localPayload && localPayload.variants !== undefined
+        ? localPayload
+        : null;
 
-  if (payload) {
+  if (payload && payload.variants !== undefined) {
     if (payload.variants.length === 0) return [];
     return [
       {
@@ -159,6 +170,19 @@ function resolveBrochureColorVariants(
   }
 
   return getDefaultBrochureColorVariants(title, baseUrl);
+}
+
+function resolveBrochureIsNew(itemId: string, note?: string | null): boolean {
+  const dbPayload = parseColorVariantsNote(note);
+  if (dbPayload && typeof dbPayload.isNew === 'boolean') {
+    return dbPayload.isNew;
+  }
+  const localMap = readLocalMediaColorsMap();
+  const localPayload = localMap[itemId];
+  if (localPayload && typeof localPayload.isNew === 'boolean') {
+    return localPayload.isNew;
+  }
+  return false;
 }
 
 export function isDefaultTemplateCategory(category: string): boolean {
@@ -623,6 +647,7 @@ export interface MediaItem {
   templateText?: string;
   templateNote?: string;
   colorVariants?: MediaColorVariant[];
+  isNew?: boolean;
   size: number;
   createdAt: string;
   url: string;
@@ -771,6 +796,8 @@ function mapSupabaseRow(row: SupabaseMediaRow): MediaItem {
     row.kind === 'image'
       ? resolveBrochureColorVariants(row.id, row.title, row.public_url, row.note)
       : undefined;
+  const isNew =
+    row.kind === 'image' ? resolveBrochureIsNew(row.id, row.note) : false;
 
   return {
     id: row.id,
@@ -780,6 +807,7 @@ function mapSupabaseRow(row: SupabaseMediaRow): MediaItem {
     mimeType: row.mime_type,
     fileName: row.file_name,
     ...(colorVariants && colorVariants.length > 0 ? { colorVariants } : {}),
+    ...(isNew ? { isNew: true } : {}),
     size: Number(row.size) || 0,
     createdAt: row.created_at,
     url: row.public_url,
@@ -930,7 +958,8 @@ export async function loadAllMediaItems(): Promise<MediaItem[]> {
 export async function saveMediaFile(
   file: File,
   customTitle?: string,
-  category?: string
+  category?: string,
+  options?: { isNew?: boolean }
 ): Promise<MediaItem> {
   if (file.size > MAX_UPLOAD_BYTES) {
     throw new Error('Ukuran file maksimal 50 MB.');
@@ -945,6 +974,7 @@ export async function saveMediaFile(
   const safeFileName = sanitizeFileName(file.name);
   const storagePath = `uploads/${id}-${safeFileName}`;
   const mimeType = file.type || 'application/octet-stream';
+  const markAsNew = kind === 'image' && Boolean(options?.isNew);
 
   const { error: uploadError } = await supabase.storage
     .from(SUPABASE_BUCKET)
@@ -963,7 +993,16 @@ export async function saveMediaFile(
 
   const publicUrl = urlData.publicUrl;
 
-  const { error: insertError } = await supabase.from('media_items').insert({
+  let notePayload: StoredColorVariantsPayload | null = null;
+  if (markAsNew) {
+    notePayload = {
+      __oxykalColors: 1,
+      isNew: true,
+    };
+    writeLocalMediaColorsEntry(id, notePayload);
+  }
+
+  const insertBody: Record<string, unknown> = {
     id,
     title,
     category: resolvedCategory,
@@ -974,9 +1013,24 @@ export async function saveMediaFile(
     storage_path: storagePath,
     public_url: publicUrl,
     created_at: createdAt,
-  });
+  };
+  if (notePayload) {
+    insertBody.note = JSON.stringify(notePayload);
+  }
+
+  let { error: insertError } = await supabase.from('media_items').insert(insertBody);
+
+  if (insertError && notePayload && isMissingNoteColumnError(insertError)) {
+    const fallbackBody = { ...insertBody };
+    delete fallbackBody.note;
+    const fallback = await supabase.from('media_items').insert(fallbackBody);
+    insertError = fallback.error;
+  }
 
   if (insertError) {
+    if (notePayload) {
+      writeLocalMediaColorsEntry(id, null);
+    }
     await supabase.storage.from(SUPABASE_BUCKET).remove([storagePath]);
     throw new Error(`Gagal menyimpan data media ke Supabase: ${insertError.message}`);
   }
@@ -988,6 +1042,7 @@ export async function saveMediaFile(
     kind,
     mimeType,
     fileName: file.name,
+    ...(markAsNew ? { isNew: true } : {}),
     size: file.size,
     createdAt,
     url: publicUrl,
@@ -1001,8 +1056,14 @@ export async function updateMediaMetadata(
     title?: string;
     category?: MediaCategory;
     extraColorVariants?: MediaColorVariant[];
+    isNew?: boolean;
   }
-): Promise<{ title: string; category: MediaCategory; colorVariants?: MediaColorVariant[] }> {
+): Promise<{
+  title: string;
+  category: MediaCategory;
+  colorVariants?: MediaColorVariant[];
+  isNew?: boolean;
+}> {
   const cleanTitle = (updates.title ?? item.title).trim().slice(0, 200);
   if (!cleanTitle) {
     throw new Error('Judul media tidak boleh kosong.');
@@ -1013,40 +1074,65 @@ export async function updateMediaMetadata(
   );
 
   let nextColorVariants = item.colorVariants;
+  let nextIsNew = Boolean(item.isNew);
   let noteToSave: string | undefined;
 
-  if (item.kind === 'image' && updates.extraColorVariants !== undefined) {
-    const cleanedExtras: MediaColorVariant[] = updates.extraColorVariants
-      .filter((v) => v.url && v.url.trim().length > 0)
-      .map((v, idx) => ({
-        id: v.id && v.id !== 'default' ? v.id : `color-${Date.now()}-${idx}`,
-        label: (v.label || `Warna ${idx + 1}`).trim().slice(0, 30),
-        color: /^#[0-9a-fA-F]{6}$/.test((v.color || '').trim()) ? v.color.trim() : '#F97316',
-        url: normalizeDirectImageUrl(normalizeSafeHttpUrl(v.url)),
-      }));
+  const shouldUpdateNote =
+    item.kind === 'image' &&
+    (updates.extraColorVariants !== undefined || updates.isNew !== undefined);
 
+  if (shouldUpdateNote) {
+    const existingLocal = readLocalMediaColorsMap()[item.id] ?? null;
     const existingDefault = item.colorVariants?.find((v) => v.id === 'default');
+    nextIsNew = updates.isNew !== undefined ? Boolean(updates.isNew) : Boolean(item.isNew);
+
+    let variantsToStore: MediaColorVariant[] | undefined = existingLocal?.variants;
+
+    if (updates.extraColorVariants !== undefined) {
+      const cleanedExtras: MediaColorVariant[] = updates.extraColorVariants
+        .filter((v) => v.url && v.url.trim().length > 0)
+        .map((v, idx) => ({
+          id: v.id && v.id !== 'default' ? v.id : `color-${Date.now()}-${idx}`,
+          label: (v.label || `Warna ${idx + 1}`).trim().slice(0, 30),
+          color: /^#[0-9a-fA-F]{6}$/.test((v.color || '').trim()) ? v.color.trim() : '#F97316',
+          url: normalizeDirectImageUrl(normalizeSafeHttpUrl(v.url)),
+        }));
+
+      variantsToStore = cleanedExtras;
+      nextColorVariants =
+        cleanedExtras.length > 0
+          ? [
+              {
+                id: 'default',
+                label: existingDefault?.label || existingLocal?.baseLabel || 'Utama',
+                color: existingDefault?.color || existingLocal?.baseColor || '#4F46E5',
+                url: item.url,
+              },
+              ...cleanedExtras,
+            ]
+          : [];
+    } else if (variantsToStore === undefined && item.colorVariants && item.colorVariants.length > 1) {
+      const defaults = getDefaultBrochureColorVariants(cleanTitle, item.url);
+      const currentExtras = item.colorVariants.filter((v) => v.id !== 'default');
+      const defaultExtras = defaults.filter((v) => v.id !== 'default');
+      const matchesDefault =
+        JSON.stringify(currentExtras.map((v) => [v.label, v.color, v.url])) ===
+        JSON.stringify(defaultExtras.map((v) => [v.label, v.color, v.url]));
+      if (!matchesDefault) {
+        variantsToStore = currentExtras;
+      }
+    }
+
     const payload: StoredColorVariantsPayload = {
       __oxykalColors: 1,
-      baseColor: existingDefault?.color || '#4F46E5',
-      baseLabel: existingDefault?.label || 'Utama',
-      variants: cleanedExtras,
+      baseColor: existingDefault?.color || existingLocal?.baseColor || '#4F46E5',
+      baseLabel: existingDefault?.label || existingLocal?.baseLabel || 'Utama',
+      ...(variantsToStore !== undefined ? { variants: variantsToStore } : {}),
+      isNew: nextIsNew,
     };
 
     writeLocalMediaColorsEntry(item.id, payload);
     noteToSave = JSON.stringify(payload);
-    nextColorVariants =
-      cleanedExtras.length > 0
-        ? [
-            {
-              id: 'default',
-              label: payload.baseLabel || 'Utama',
-              color: payload.baseColor || '#4F46E5',
-              url: item.url,
-            },
-            ...cleanedExtras,
-          ]
-        : [];
   }
 
   const updateBody: Record<string, unknown> = {
@@ -1083,6 +1169,7 @@ export async function updateMediaMetadata(
     title: cleanTitle,
     category: cleanCategory,
     colorVariants: nextColorVariants,
+    isNew: nextIsNew,
   };
 }
 

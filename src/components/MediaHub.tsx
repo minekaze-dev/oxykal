@@ -29,6 +29,7 @@ import {
   Link2,
   Phone,
   GripVertical,
+  Sparkles,
 } from 'lucide-react';
 import {
   MediaItem,
@@ -212,6 +213,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [uploadTitle, setUploadTitle] = useState<string>('');
   const [uploadCategory, setUploadCategory] = useState<MediaCategory>('Promo');
+  const [uploadIsNew, setUploadIsNew] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isDragging, setIsDragging] = useState<boolean>(false);
 
@@ -262,10 +264,11 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   const lightboxBackdropDownRef = useRef<boolean>(false);
   const previewObjectUrlRef = useRef<string | null>(null);
 
-  // Inline rename, category & brochure color variant edit state (for non-template media)
+  // Inline rename, category, New!!! tag & brochure color variant edit state (for non-template media)
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState<string>('');
   const [editingCategory, setEditingCategory] = useState<MediaCategory>('Promo');
+  const [editingIsNew, setEditingIsNew] = useState<boolean>(false);
   const [editingColorVariants, setEditingColorVariants] = useState<MediaColorVariant[]>([]);
   const [newVariantColor, setNewVariantColor] = useState<string>('#F97316');
   const [newVariantLabel, setNewVariantLabel] = useState<string>('Oren');
@@ -527,11 +530,17 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     [pendingFiles]
   );
 
+  const hasImagePending = useMemo(
+    () => pendingFiles.some((f) => detectMediaKind(f.type, f.name) === 'image'),
+    [pendingFiles]
+  );
+
   const handleFilesSelected = (fileList: FileList | null) => {
     if (!isAdmin) return;
     if (!fileList || fileList.length === 0) return;
     const arr = Array.from(fileList);
     setPendingFiles(arr);
+    setUploadIsNew(false);
     setShowUploadAddCategory(false);
     setNewMediaCategoryName('');
     if (arr.length === 1) {
@@ -564,7 +573,8 @@ export const MediaHub: React.FC<MediaHubProps> = ({
         const savedItem = await saveMediaFile(
           file,
           pendingFiles.length === 1 ? uploadTitle : undefined,
-          uploadCategory
+          uploadCategory,
+          { isNew: uploadIsNew }
         );
         created.push(savedItem);
       }
@@ -572,6 +582,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       setShowUploadModal(false);
       setPendingFiles([]);
       setUploadTitle('');
+      setUploadIsNew(false);
       showFeedback(`${created.length} media berhasil tersimpan di Supabase.`);
     } catch (err) {
       console.error('Failed saving media:', err);
@@ -1056,6 +1067,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     setEditingId(item.id);
     setEditingTitle(item.title);
     setEditingCategory(normalizeMediaCategory(item.category, item.title));
+    setEditingIsNew(Boolean(item.isNew));
     setEditingColorVariants(
       (item.colorVariants || []).filter((v) => v.id !== 'default')
     );
@@ -1068,6 +1080,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     e?.stopPropagation();
     setEditingId(null);
     setEditingTitle('');
+    setEditingIsNew(false);
     setEditingColorVariants([]);
     setNewVariantUrl('');
   };
@@ -1131,9 +1144,16 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       item.kind === 'image' &&
       JSON.stringify(existingExtras.map((v) => [v.label, v.color, v.url])) !==
         JSON.stringify(finalExtraVariants.map((v) => [v.label, v.color, v.url]));
+    const isNewChanged = item.kind === 'image' && editingIsNew !== Boolean(item.isNew);
 
-    if (trimmed === item.title && nextCategory === currentCat && !colorsChanged) {
+    if (
+      trimmed === item.title &&
+      nextCategory === currentCat &&
+      !colorsChanged &&
+      !isNewChanged
+    ) {
       setEditingId(null);
+      setEditingIsNew(false);
       setEditingColorVariants([]);
       setNewVariantUrl('');
       return;
@@ -1147,6 +1167,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
         ...(item.kind === 'image' && colorsChanged
           ? { extraColorVariants: finalExtraVariants }
           : {}),
+        ...(item.kind === 'image' && isNewChanged ? { isNew: editingIsNew } : {}),
       });
       setItems((prev) =>
         prev.map((it) =>
@@ -1158,12 +1179,14 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                 ...(result.colorVariants !== undefined
                   ? { colorVariants: result.colorVariants }
                   : {}),
+                ...(item.kind === 'image' ? { isNew: Boolean(result.isNew) } : {}),
               }
             : it
         )
       );
       setEditingId(null);
       setEditingTitle('');
+      setEditingIsNew(false);
       setEditingColorVariants([]);
       setNewVariantUrl('');
       showFeedback('Info media berhasil diperbarui.');
@@ -1942,6 +1965,19 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                         </div>
                       </>
                     )}
+                    {item.kind === 'image' &&
+                      (editingId === item.id ? editingIsNew : Boolean(item.isNew)) && (
+                        <div
+                          className={`absolute z-20 pointer-events-none select-none ${
+                            isReorderableCard ? 'bottom-2 left-2' : 'top-2 left-2'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-gradient-to-r from-rose-600 via-red-500 to-orange-500 text-white text-[11px] font-black tracking-wide shadow-md ring-1 ring-white/70">
+                            <Sparkles className="w-3 h-3 shrink-0" />
+                            <span>New!!!</span>
+                          </span>
+                        </div>
+                      )}
                     {isTemplate ? (
                       item.url ? (
                         <img
@@ -2070,10 +2106,30 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                           )}
 
                           {item.kind === 'image' && (
-                            <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
-                              <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                                Warna Brosur (Opsional)
-                              </span>
+                            <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                                  Tag Brosur Baru
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingIsNew((prev) => !prev)}
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black border transition-all cursor-pointer ${
+                                    editingIsNew
+                                      ? 'bg-gradient-to-r from-rose-600 via-red-500 to-orange-500 text-white border-rose-500 shadow-xs'
+                                      : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-rose-400 hover:text-rose-600 dark:hover:text-rose-400'
+                                  }`}
+                                  title="Aktifkan atau matikan tag New!!! di preview brosur"
+                                >
+                                  <Sparkles className="w-2.5 h-2.5 shrink-0" />
+                                  <span>{editingIsNew ? 'New!!! Aktif' : 'Kasih Tag New!!!'}</span>
+                                </button>
+                              </div>
+
+                              <div className="space-y-1.5">
+                                <span className="block text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                                  Warna Brosur (Opsional)
+                                </span>
                               {editingColorVariants.length > 0 && (
                                 <div className="flex flex-wrap gap-1">
                                   {editingColorVariants.map((variant) => (
@@ -2133,6 +2189,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                                 >
                                   +
                                 </button>
+                              </div>
                               </div>
                             </div>
                           )}
@@ -2614,6 +2671,42 @@ export const MediaHub: React.FC<MediaHubProps> = ({
               </div>
             )}
 
+            {hasImagePending && (
+              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-3 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                      Tandai Brosur Baru
+                    </span>
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-rose-600 via-red-500 to-orange-500 text-white text-[10px] font-black">
+                      New!!!
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    Tampilkan badge New!!! di preview brosur (manual)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={uploadIsNew}
+                  onClick={() => setUploadIsNew((prev) => !prev)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                    uploadIsNew
+                      ? 'bg-gradient-to-r from-rose-600 to-orange-500'
+                      : 'bg-slate-300 dark:bg-slate-700'
+                  }`}
+                  title={uploadIsNew ? 'Matikan tag New!!!' : 'Aktifkan tag New!!!'}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                      uploadIsNew ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            )}
+
             <div className="flex items-center gap-2 pt-2">
               <button
                 type="button"
@@ -2702,6 +2795,21 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                       ))}
                     </div>
                   )}
+                  {activeItem.kind === 'image' && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingIsNew((prev) => !prev)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-black border transition-all cursor-pointer shrink-0 ${
+                        editingIsNew
+                          ? 'bg-gradient-to-r from-rose-600 via-red-500 to-orange-500 text-white border-rose-400 shadow-sm'
+                          : 'bg-white/10 text-white/80 border-white/15 hover:bg-white/20 hover:text-white'
+                      }`}
+                      title="Aktifkan atau matikan tag New!!!"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                      <span>New!!!</span>
+                    </button>
+                  )}
                   <button
                     type="submit"
                     disabled={isRenaming || !editingTitle.trim()}
@@ -2722,6 +2830,12 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                 </form>
               ) : (
                 <div className="flex items-center gap-2 min-w-0">
+                  {activeItem.kind === 'image' && activeItem.isNew && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-gradient-to-r from-rose-600 via-red-500 to-orange-500 text-white text-[11px] font-black tracking-wide shadow-sm ring-1 ring-white/50 shrink-0">
+                      <Sparkles className="w-3 h-3 shrink-0" />
+                      <span>New!!!</span>
+                    </span>
+                  )}
                   <h2 className="text-sm sm:text-base font-bold truncate">{activeItem.title}</h2>
                   {(activeItem.kind === 'template' || isAdmin) && (
                     <button

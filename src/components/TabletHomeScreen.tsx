@@ -369,7 +369,7 @@ export const TabletHomeScreen: React.FC<TabletHomeScreenProps> = ({
                 isFullScreen ? 'text-xs' : 'text-[10px]'
               }`}
             >
-              Kalkulator
+              Kalkulator Rev
             </span>
           </button>
 

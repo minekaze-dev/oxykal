@@ -1029,10 +1029,12 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   ] as const;
 
   const getActiveBrochureVariant = (item: MediaItem) => {
-    const variants =
+    const rawVariants =
       item.kind === 'image' && item.colorVariants && item.colorVariants.length > 1
         ? item.colorVariants
         : [];
+    const distinctColors = new Set(rawVariants.map((v) => v.color.trim().toLowerCase()));
+    const variants = rawVariants.length > 1 && distinctColors.size > 1 ? rawVariants : [];
     if (variants.length <= 1) {
       return {
         variants: [] as MediaColorVariant[],
@@ -1071,8 +1073,14 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     setEditingColorVariants(
       (item.colorVariants || []).filter((v) => v.id !== 'default')
     );
-    setNewVariantColor('#F97316');
-    setNewVariantLabel('Oren');
+    const usedColors = new Set(
+      (item.colorVariants || []).map((v) => v.color.trim().toLowerCase())
+    );
+    const nextPreset =
+      BROCHURE_COLOR_PRESETS.find((p) => !usedColors.has(p.color.toLowerCase())) ??
+      BROCHURE_COLOR_PRESETS[0];
+    setNewVariantColor(nextPreset.color);
+    setNewVariantLabel(nextPreset.label);
     setNewVariantUrl('');
   };
 

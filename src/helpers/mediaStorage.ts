@@ -104,14 +104,12 @@ function parseColorVariantsNote(raw?: string | null): StoredColorVariantsPayload
         : undefined;
       return {
         __oxykalColors: 1,
-        baseColor:
-          typeof parsed.baseColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.baseColor.trim())
-            ? parsed.baseColor.trim()
-            : '#4F46E5',
-        baseLabel:
-          typeof parsed.baseLabel === 'string' && parsed.baseLabel.trim()
-            ? parsed.baseLabel.trim().slice(0, 30)
-            : 'Utama',
+        ...(typeof parsed.baseColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.baseColor.trim())
+          ? { baseColor: parsed.baseColor.trim() }
+          : {}),
+        ...(typeof parsed.baseLabel === 'string' && parsed.baseLabel.trim()
+          ? { baseLabel: parsed.baseLabel.trim().slice(0, 30) }
+          : {}),
         ...(cleanVariants !== undefined ? { variants: cleanVariants } : {}),
         ...(typeof parsed.isNew === 'boolean' ? { isNew: parsed.isNew } : {}),
       };
@@ -122,8 +120,42 @@ function parseColorVariantsNote(raw?: string | null): StoredColorVariantsPayload
   return null;
 }
 
+function sanitizeBrochureColorVariants(variants: MediaColorVariant[]): MediaColorVariant[] {
+  const result: MediaColorVariant[] = [];
+  const seenUrls = new Set<string>();
+  const seenColors = new Set<string>();
+
+  for (const variant of variants) {
+    const cleanUrl = normalizeDirectImageUrl(variant.url);
+    const cleanColor = /^#[0-9a-fA-F]{6}$/.test((variant.color || '').trim())
+      ? variant.color.trim().toUpperCase()
+      : '#F97316';
+    if (!cleanUrl) continue;
+    const urlKey = cleanUrl.toLowerCase();
+    const colorKey = cleanColor.toLowerCase();
+    if (seenUrls.has(urlKey) || seenColors.has(colorKey)) continue;
+    seenUrls.add(urlKey);
+    seenColors.add(colorKey);
+    result.push({
+      id: variant.id,
+      label: (variant.label || 'Warna').trim().slice(0, 30),
+      color: cleanColor,
+      url: cleanUrl,
+    });
+  }
+
+  return result.length > 1 ? result : [];
+}
+
 function getDefaultBrochureColorVariants(title: string, baseUrl: string): MediaColorVariant[] {
   const lower = (title || '').toLowerCase();
+  if (lower.includes('oxylite') && lower.includes('akhir tahun')) {
+    return [
+      { id: 'default', label: 'Oren', color: '#F97316', url: baseUrl },
+      { id: 'ungu', label: 'Ungu', color: '#8B5CF6', url: 'https://i.imgur.com/nBJCvcR.jpg' },
+      { id: 'hijau', label: 'Hijau', color: '#22C55E', url: 'https://i.imgur.com/aVF01os.jpg' },
+    ];
+  }
   if (lower.includes('oxylite') && lower.includes('stream') && lower.includes('desember')) {
     return [
       { id: 'default', label: 'Biru', color: '#4F46E5', url: baseUrl },
@@ -155,21 +187,33 @@ function resolveBrochureColorVariants(
       : localPayload && localPayload.variants !== undefined
         ? localPayload
         : null;
+  const defaults = getDefaultBrochureColorVariants(title, baseUrl);
+  const defaultBase = defaults.find((v) => v.id === 'default');
 
   if (payload && payload.variants !== undefined) {
     if (payload.variants.length === 0) return [];
-    return [
+    const hasLegacyPlaceholderBase =
+      (!payload.baseColor || payload.baseColor.toLowerCase() === '#4f46e5') &&
+      (!payload.baseLabel || payload.baseLabel.toLowerCase() === 'utama');
+    const resolvedBaseLabel = hasLegacyPlaceholderBase
+      ? defaultBase?.label || 'Oren'
+      : payload.baseLabel || defaultBase?.label || 'Oren';
+    const resolvedBaseColor = hasLegacyPlaceholderBase
+      ? defaultBase?.color || '#F97316'
+      : payload.baseColor || defaultBase?.color || '#F97316';
+
+    return sanitizeBrochureColorVariants([
       {
         id: 'default',
-        label: payload.baseLabel || 'Utama',
-        color: payload.baseColor || '#4F46E5',
+        label: resolvedBaseLabel,
+        color: resolvedBaseColor,
         url: baseUrl,
       },
       ...payload.variants.filter((v) => v.id !== 'default'),
-    ];
+    ]);
   }
 
-  return getDefaultBrochureColorVariants(title, baseUrl);
+  return sanitizeBrochureColorVariants(defaults);
 }
 
 function resolveBrochureIsNew(itemId: string, note?: string | null): boolean {
@@ -1083,7 +1127,21 @@ export async function updateMediaMetadata(
 
   if (shouldUpdateNote) {
     const existingLocal = readLocalMediaColorsMap()[item.id] ?? null;
+    const defaults = getDefaultBrochureColorVariants(cleanTitle, item.url);
+    const defaultBase = defaults.find((v) => v.id === 'default');
     const existingDefault = item.colorVariants?.find((v) => v.id === 'default');
+    const localHasLegacyPlaceholderBase =
+      (!existingLocal?.baseColor || existingLocal.baseColor.toLowerCase() === '#4f46e5') &&
+      (!existingLocal?.baseLabel || existingLocal.baseLabel.toLowerCase() === 'utama');
+    const resolvedBaseLabel =
+      existingDefault?.label ||
+      defaultBase?.label ||
+      (!localHasLegacyPlaceholderBase && existingLocal?.baseLabel ? existingLocal.baseLabel : 'Oren');
+    const resolvedBaseColor =
+      existingDefault?.color ||
+      defaultBase?.color ||
+      (!localHasLegacyPlaceholderBase && existingLocal?.baseColor ? existingLocal.baseColor : '#F97316');
+
     nextIsNew = updates.isNew !== undefined ? Boolean(updates.isNew) : Boolean(item.isNew);
 
     let variantsToStore: MediaColorVariant[] | undefined = existingLocal?.variants;
@@ -1098,21 +1156,22 @@ export async function updateMediaMetadata(
           url: normalizeDirectImageUrl(normalizeSafeHttpUrl(v.url)),
         }));
 
-      variantsToStore = cleanedExtras;
-      nextColorVariants =
+      const sanitized =
         cleanedExtras.length > 0
-          ? [
+          ? sanitizeBrochureColorVariants([
               {
                 id: 'default',
-                label: existingDefault?.label || existingLocal?.baseLabel || 'Utama',
-                color: existingDefault?.color || existingLocal?.baseColor || '#4F46E5',
+                label: resolvedBaseLabel,
+                color: resolvedBaseColor,
                 url: item.url,
               },
               ...cleanedExtras,
-            ]
+            ])
           : [];
+
+      variantsToStore = sanitized.filter((v) => v.id !== 'default');
+      nextColorVariants = sanitized;
     } else if (variantsToStore === undefined && item.colorVariants && item.colorVariants.length > 1) {
-      const defaults = getDefaultBrochureColorVariants(cleanTitle, item.url);
       const currentExtras = item.colorVariants.filter((v) => v.id !== 'default');
       const defaultExtras = defaults.filter((v) => v.id !== 'default');
       const matchesDefault =
@@ -1125,8 +1184,8 @@ export async function updateMediaMetadata(
 
     const payload: StoredColorVariantsPayload = {
       __oxykalColors: 1,
-      baseColor: existingDefault?.color || existingLocal?.baseColor || '#4F46E5',
-      baseLabel: existingDefault?.label || existingLocal?.baseLabel || 'Utama',
+      baseColor: resolvedBaseColor,
+      baseLabel: resolvedBaseLabel,
       ...(variantsToStore !== undefined ? { variants: variantsToStore } : {}),
       isNew: nextIsNew,
     };

@@ -999,11 +999,58 @@ export async function loadAllMediaItems(): Promise<MediaItem[]> {
   }
 }
 
+export interface SaveMediaFileColorVariantInput {
+  label: string;
+  color: string;
+  file?: File;
+  url?: string;
+}
+
+export async function uploadBrochureVariantImage(
+  file: File,
+  parentId?: string
+): Promise<string> {
+  if (file.size > MAX_UPLOAD_BYTES) {
+    throw new Error('Ukuran file gambar maksimal 50 MB.');
+  }
+  if (detectMediaKind(file.type, file.name) !== 'image') {
+    throw new Error('File tema warna harus berupa gambar (JPG, PNG, WebP, GIF).');
+  }
+
+  const prefix = parentId ? sanitizeFileName(parentId) : 'variant';
+  const rand = Math.random().toString(36).slice(2, 7);
+  const safeName = sanitizeFileName(file.name);
+  const storagePath = `uploads/${prefix}-var-${Date.now()}-${rand}-${safeName}`;
+  const mimeType = file.type || 'image/jpeg';
+
+  const { error: uploadError } = await supabase.storage
+    .from(SUPABASE_BUCKET)
+    .upload(storagePath, file, {
+      contentType: mimeType,
+      upsert: false,
+    });
+
+  if (uploadError) {
+    throw new Error(`Gagal upload gambar tema warna: ${uploadError.message}`);
+  }
+
+  const { data: urlData } = supabase.storage
+    .from(SUPABASE_BUCKET)
+    .getPublicUrl(storagePath);
+
+  return urlData.publicUrl;
+}
+
 export async function saveMediaFile(
   file: File,
   customTitle?: string,
   category?: string,
-  options?: { isNew?: boolean }
+  options?: {
+    isNew?: boolean;
+    baseColor?: string;
+    baseLabel?: string;
+    extraColorVariants?: SaveMediaFileColorVariantInput[];
+  }
 ): Promise<MediaItem> {
   if (file.size > MAX_UPLOAD_BYTES) {
     throw new Error('Ukuran file maksimal 50 MB.');
@@ -1019,6 +1066,20 @@ export async function saveMediaFile(
   const storagePath = `uploads/${id}-${safeFileName}`;
   const mimeType = file.type || 'application/octet-stream';
   const markAsNew = kind === 'image' && Boolean(options?.isNew);
+  const rawExtras = kind === 'image' ? options?.extraColorVariants || [] : [];
+
+  for (const extra of rawExtras) {
+    if (extra.file) {
+      if (extra.file.size > MAX_UPLOAD_BYTES) {
+        throw new Error(`Ukuran file "${extra.file.name}" maksimal 50 MB.`);
+      }
+      if (detectMediaKind(extra.file.type, extra.file.name) !== 'image') {
+        throw new Error(`File "${extra.file.name}" harus berupa gambar.`);
+      }
+    }
+  }
+
+  const uploadedPaths: string[] = [];
 
   const { error: uploadError } = await supabase.storage
     .from(SUPABASE_BUCKET)
@@ -1030,6 +1091,7 @@ export async function saveMediaFile(
   if (uploadError) {
     throw new Error(`Gagal upload file ke Supabase Storage: ${uploadError.message}`);
   }
+  uploadedPaths.push(storagePath);
 
   const { data: urlData } = supabase.storage
     .from(SUPABASE_BUCKET)
@@ -1037,11 +1099,82 @@ export async function saveMediaFile(
 
   const publicUrl = urlData.publicUrl;
 
+  const uploadedExtras: MediaColorVariant[] = [];
+  if (rawExtras.length > 0) {
+    try {
+      for (let i = 0; i < rawExtras.length; i += 1) {
+        const extra = rawExtras[i];
+        let variantUrl = '';
+        if (extra.file) {
+          const extraSafeName = sanitizeFileName(extra.file.name);
+          const extraPath = `uploads/${id}-var-${i + 1}-${Math.random().toString(36).slice(2, 6)}-${extraSafeName}`;
+          const { error: extraUploadErr } = await supabase.storage
+            .from(SUPABASE_BUCKET)
+            .upload(extraPath, extra.file, {
+              contentType: extra.file.type || 'image/jpeg',
+              upsert: false,
+            });
+          if (extraUploadErr) {
+            throw new Error(`Gagal upload gambar warna "${extra.label}": ${extraUploadErr.message}`);
+          }
+          uploadedPaths.push(extraPath);
+          const { data: extraUrlData } = supabase.storage
+            .from(SUPABASE_BUCKET)
+            .getPublicUrl(extraPath);
+          variantUrl = extraUrlData.publicUrl;
+        } else if (extra.url && extra.url.trim()) {
+          variantUrl = normalizeDirectImageUrl(normalizeSafeHttpUrl(extra.url));
+        }
+
+        if (variantUrl) {
+          uploadedExtras.push({
+            id: `color-${Date.now()}-${i + 1}`,
+            label: (extra.label || `Warna ${i + 2}`).trim().slice(0, 30),
+            color: /^#[0-9a-fA-F]{6}$/.test((extra.color || '').trim())
+              ? extra.color.trim()
+              : '#8B5CF6',
+            url: variantUrl,
+          });
+        }
+      }
+    } catch (err) {
+      await supabase.storage.from(SUPABASE_BUCKET).remove(uploadedPaths);
+      throw err;
+    }
+  }
+
+  const resolvedBaseColor =
+    options?.baseColor && /^#[0-9a-fA-F]{6}$/.test(options.baseColor.trim())
+      ? options.baseColor.trim()
+      : '#F97316';
+  const resolvedBaseLabel = (options?.baseLabel || 'Oren').trim().slice(0, 30) || 'Oren';
+
+  const sanitizedVariants =
+    uploadedExtras.length > 0
+      ? sanitizeBrochureColorVariants([
+          {
+            id: 'default',
+            label: resolvedBaseLabel,
+            color: resolvedBaseColor,
+            url: publicUrl,
+          },
+          ...uploadedExtras,
+        ])
+      : [];
+  const storedExtraVariants = sanitizedVariants.filter((v) => v.id !== 'default');
+
   let notePayload: StoredColorVariantsPayload | null = null;
-  if (markAsNew) {
+  if (markAsNew || storedExtraVariants.length > 0) {
     notePayload = {
       __oxykalColors: 1,
-      isNew: true,
+      ...(storedExtraVariants.length > 0
+        ? {
+            baseColor: resolvedBaseColor,
+            baseLabel: resolvedBaseLabel,
+            variants: storedExtraVariants,
+          }
+        : {}),
+      ...(markAsNew ? { isNew: true } : {}),
     };
     writeLocalMediaColorsEntry(id, notePayload);
   }
@@ -1075,7 +1208,7 @@ export async function saveMediaFile(
     if (notePayload) {
       writeLocalMediaColorsEntry(id, null);
     }
-    await supabase.storage.from(SUPABASE_BUCKET).remove([storagePath]);
+    await supabase.storage.from(SUPABASE_BUCKET).remove(uploadedPaths);
     throw new Error(`Gagal menyimpan data media ke Supabase: ${insertError.message}`);
   }
 
@@ -1086,6 +1219,7 @@ export async function saveMediaFile(
     kind,
     mimeType,
     fileName: file.name,
+    ...(sanitizedVariants.length > 1 ? { colorVariants: sanitizedVariants } : {}),
     ...(markAsNew ? { isNew: true } : {}),
     size: file.size,
     createdAt,
@@ -1568,15 +1702,36 @@ export async function updateTemplateItem(
   };
 }
 
+function extractBucketStoragePath(publicUrl: string): string | null {
+  const marker = `/storage/v1/object/public/${SUPABASE_BUCKET}/`;
+  const idx = (publicUrl || '').indexOf(marker);
+  if (idx === -1) return null;
+  const raw = publicUrl.slice(idx + marker.length).split('?')[0];
+  return raw ? decodeURIComponent(raw) : null;
+}
+
 export async function deleteMediaItem(item: MediaItem): Promise<void> {
+  const pathsToRemove = new Set<string>();
   if (item.storagePath) {
+    pathsToRemove.add(item.storagePath);
+  }
+  if (item.colorVariants && item.colorVariants.length > 0) {
+    for (const variant of item.colorVariants) {
+      const p = extractBucketStoragePath(variant.url);
+      if (p) pathsToRemove.add(p);
+    }
+  }
+
+  if (pathsToRemove.size > 0) {
     const { error: storageError } = await supabase.storage
       .from(SUPABASE_BUCKET)
-      .remove([item.storagePath]);
+      .remove(Array.from(pathsToRemove));
     if (storageError) {
       console.warn('Supabase storage cleanup warning:', storageError.message);
     }
   }
+
+  writeLocalMediaColorsEntry(item.id, null);
 
   const { error } = await supabase.from('media_items').delete().eq('id', item.id);
   if (error) {

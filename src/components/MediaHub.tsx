@@ -56,6 +56,7 @@ import {
   normalizeDirectImageUrl,
   loadAllMediaItems,
   saveMediaFile,
+  uploadBrochureVariantImage,
   saveTemplateItem,
   updateTemplateItem,
   updateMediaMetadata,
@@ -66,6 +67,23 @@ import {
   detectMediaKind,
 } from '../helpers/mediaStorage';
 import { BrochureContactEditor } from './BrochureContactEditor';
+
+const BROCHURE_COLOR_PRESETS = [
+  { label: 'Oren', color: '#F97316' },
+  { label: 'Ungu', color: '#8B5CF6' },
+  { label: 'Hijau', color: '#22C55E' },
+  { label: 'Biru', color: '#3B82F6' },
+  { label: 'Merah', color: '#EF4444' },
+  { label: 'Kuning', color: '#EAB308' },
+] as const;
+
+interface PendingColorImage {
+  id: string;
+  file: File;
+  previewUrl: string;
+  color: string;
+  label: string;
+}
 
 interface MediaHubProps {
   darkMode: boolean;
@@ -211,6 +229,8 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   // Upload modal state
   const [showUploadModal, setShowUploadModal] = useState<boolean>(false);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [uploadColorImages, setUploadColorImages] = useState<PendingColorImage[]>([]);
+  const [uploadGroupAsColors, setUploadGroupAsColors] = useState<boolean>(true);
   const [uploadTitle, setUploadTitle] = useState<string>('');
   const [uploadCategory, setUploadCategory] = useState<MediaCategory>('Promo');
   const [uploadIsNew, setUploadIsNew] = useState<boolean>(false);
@@ -259,10 +279,13 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   // Toast feedback
   const [feedback, setFeedback] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const extraUploadInputRef = useRef<HTMLInputElement | null>(null);
+  const editVariantFileInputRef = useRef<HTMLInputElement | null>(null);
   const templateImageInputRef = useRef<HTMLInputElement | null>(null);
   const uploadTitleInputRef = useRef<HTMLInputElement | null>(null);
   const lightboxBackdropDownRef = useRef<boolean>(false);
   const previewObjectUrlRef = useRef<string | null>(null);
+  const uploadPreviewUrlsRef = useRef<string[]>([]);
 
   // Inline rename, category, New!!! tag & brochure color variant edit state (for non-template media)
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -273,6 +296,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
   const [newVariantColor, setNewVariantColor] = useState<string>('#F97316');
   const [newVariantLabel, setNewVariantLabel] = useState<string>('Oren');
   const [newVariantUrl, setNewVariantUrl] = useState<string>('');
+  const [isUploadingEditVariant, setIsUploadingEditVariant] = useState<boolean>(false);
   const [isRenaming, setIsRenaming] = useState<boolean>(false);
 
   // Active selected color variant per brochure item ID
@@ -298,9 +322,17 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     }
   };
 
+  const revokeAllUploadPreviews = () => {
+    for (const url of uploadPreviewUrlsRef.current) {
+      URL.revokeObjectURL(url);
+    }
+    uploadPreviewUrlsRef.current = [];
+  };
+
   useEffect(() => {
     return () => {
       revokePreviewObjectUrl();
+      revokeAllUploadPreviews();
     };
   }, []);
 
@@ -535,18 +567,67 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     [pendingFiles]
   );
 
+  const allPendingAreImages = useMemo(
+    () => pendingFiles.length > 0 && pendingFiles.every((f) => detectMediaKind(f.type, f.name) === 'image'),
+    [pendingFiles]
+  );
+
+  const isMultiColorUploadMode = allPendingAreImages && (uploadColorImages.length <= 1 || uploadGroupAsColors);
+
+  const createPendingColorImages = (
+    files: File[],
+    existing: PendingColorImage[] = []
+  ): PendingColorImage[] => {
+    const usedColors = new Set(existing.map((e) => e.color.toLowerCase()));
+    return files.map((file, idx) => {
+      const preset =
+        BROCHURE_COLOR_PRESETS.find((p) => !usedColors.has(p.color.toLowerCase())) ??
+        BROCHURE_COLOR_PRESETS[(existing.length + idx) % BROCHURE_COLOR_PRESETS.length];
+      usedColors.add(preset.color.toLowerCase());
+      const previewUrl = URL.createObjectURL(file);
+      uploadPreviewUrlsRef.current.push(previewUrl);
+      return {
+        id: `pending-color-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+        file,
+        previewUrl,
+        color: preset.color,
+        label: preset.label,
+      };
+    });
+  };
+
+  const closeUploadModal = () => {
+    if (isSaving) return;
+    revokeAllUploadPreviews();
+    setShowUploadModal(false);
+    setPendingFiles([]);
+    setUploadColorImages([]);
+    setUploadGroupAsColors(true);
+    setUploadTitle('');
+    setUploadIsNew(false);
+    setShowUploadAddCategory(false);
+    setNewMediaCategoryName('');
+  };
+
   const handleFilesSelected = (fileList: FileList | null) => {
     if (!isAdmin) return;
     if (!fileList || fileList.length === 0) return;
     const arr = Array.from(fileList);
+    revokeAllUploadPreviews();
     setPendingFiles(arr);
     setUploadIsNew(false);
     setShowUploadAddCategory(false);
     setNewMediaCategoryName('');
-    if (arr.length === 1) {
-      const clean = arr[0].name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
-      setUploadTitle(clean);
-      const lower = clean.toLowerCase();
+
+    const allImages = arr.every((f) => detectMediaKind(f.type, f.name) === 'image');
+    const colorEntries = allImages ? createPendingColorImages(arr) : [];
+    setUploadColorImages(colorEntries);
+    setUploadGroupAsColors(true);
+
+    const firstClean = arr[0].name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').trim();
+    if (arr.length === 1 || allImages) {
+      setUploadTitle(firstClean);
+      const lower = firstClean.toLowerCase();
       if (categoryFilter !== 'all') {
         setUploadCategory(categoryFilter);
       } else if (lower.includes('reguler')) {
@@ -563,27 +644,109 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     setShowUploadModal(true);
   };
 
+  const handleAddExtraUploadImages = (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const picked = Array.from(fileList);
+    const imageFiles = picked.filter((f) => detectMediaKind(f.type, f.name) === 'image');
+    if (imageFiles.length === 0) {
+      showFeedback('Pilih file gambar (JPG, PNG, WebP, atau GIF).');
+      return;
+    }
+    if (imageFiles.length < picked.length) {
+      showFeedback('Hanya file gambar yang ditambahkan sebagai tema warna.');
+    }
+    const newEntries = createPendingColorImages(imageFiles, uploadColorImages);
+    setUploadColorImages((prev) => [...prev, ...newEntries]);
+    setPendingFiles((prev) => [...prev, ...imageFiles]);
+    setUploadGroupAsColors(true);
+  };
+
+  const handleRemoveUploadColorImage = (entryId: string) => {
+    const target = uploadColorImages.find((e) => e.id === entryId);
+    if (!target) return;
+    URL.revokeObjectURL(target.previewUrl);
+    uploadPreviewUrlsRef.current = uploadPreviewUrlsRef.current.filter((u) => u !== target.previewUrl);
+    const nextEntries = uploadColorImages.filter((e) => e.id !== entryId);
+    if (nextEntries.length === 0) {
+      closeUploadModal();
+      return;
+    }
+    setUploadColorImages(nextEntries);
+    setPendingFiles(nextEntries.map((e) => e.file));
+  };
+
+  const handleSelectUploadImageColor = (entryId: string, color: string, label: string) => {
+    setUploadColorImages((prev) => {
+      const target = prev.find((e) => e.id === entryId);
+      if (!target) return prev;
+      const conflict = prev.find(
+        (e) => e.id !== entryId && e.color.toLowerCase() === color.toLowerCase()
+      );
+      return prev.map((entry) => {
+        if (entry.id === entryId) {
+          return { ...entry, color, label };
+        }
+        if (conflict && entry.id === conflict.id) {
+          return { ...entry, color: target.color, label: target.label };
+        }
+        return entry;
+      });
+    });
+  };
+
   const handleConfirmUpload = async () => {
     if (!isAdmin) return;
     if (pendingFiles.length === 0) return;
     setIsSaving(true);
     try {
       const created: MediaItem[] = [];
-      for (const file of pendingFiles) {
+      if (allPendingAreImages && uploadGroupAsColors && uploadColorImages.length > 1) {
+        const [primary, ...extras] = uploadColorImages;
         const savedItem = await saveMediaFile(
-          file,
-          pendingFiles.length === 1 ? uploadTitle : undefined,
+          primary.file,
+          uploadTitle.trim() || undefined,
           uploadCategory,
-          { isNew: uploadIsNew }
+          {
+            isNew: uploadIsNew,
+            baseColor: primary.color,
+            baseLabel: primary.label,
+            extraColorVariants: extras.map((entry) => ({
+              label: entry.label,
+              color: entry.color,
+              file: entry.file,
+            })),
+          }
         );
         created.push(savedItem);
+        setItems((prev) => [savedItem, ...prev]);
+        revokeAllUploadPreviews();
+        setShowUploadModal(false);
+        setPendingFiles([]);
+        setUploadColorImages([]);
+        setUploadGroupAsColors(true);
+        setUploadTitle('');
+        setUploadIsNew(false);
+        showFeedback(`Brosur dengan ${uploadColorImages.length} tema warna berhasil tersimpan.`);
+      } else {
+        for (const file of pendingFiles) {
+          const savedItem = await saveMediaFile(
+            file,
+            pendingFiles.length === 1 ? uploadTitle : undefined,
+            uploadCategory,
+            { isNew: uploadIsNew }
+          );
+          created.push(savedItem);
+        }
+        setItems((prev) => [...created, ...prev]);
+        revokeAllUploadPreviews();
+        setShowUploadModal(false);
+        setPendingFiles([]);
+        setUploadColorImages([]);
+        setUploadGroupAsColors(true);
+        setUploadTitle('');
+        setUploadIsNew(false);
+        showFeedback(`${created.length} media berhasil tersimpan di Supabase.`);
       }
-      setItems((prev) => [...created, ...prev]);
-      setShowUploadModal(false);
-      setPendingFiles([]);
-      setUploadTitle('');
-      setUploadIsNew(false);
-      showFeedback(`${created.length} media berhasil tersimpan di Supabase.`);
     } catch (err) {
       console.error('Failed saving media:', err);
       const message = err instanceof Error ? err.message : 'Gagal menyimpan media ke Supabase.';
@@ -1019,15 +1182,6 @@ export const MediaHub: React.FC<MediaHubProps> = ({
     }, 2000);
   };
 
-  const BROCHURE_COLOR_PRESETS = [
-    { label: 'Oren', color: '#F97316' },
-    { label: 'Hijau', color: '#22C55E' },
-    { label: 'Biru', color: '#3B82F6' },
-    { label: 'Ungu', color: '#8B5CF6' },
-    { label: 'Merah', color: '#EF4444' },
-    { label: 'Kuning', color: '#EAB308' },
-  ] as const;
-
   const getActiveBrochureVariant = (item: MediaItem) => {
     const rawVariants =
       item.kind === 'image' && item.colorVariants && item.colorVariants.length > 1
@@ -1111,6 +1265,60 @@ export const MediaHub: React.FC<MediaHubProps> = ({
       },
     ]);
     setNewVariantUrl('');
+  };
+
+  const handleUploadEditVariantFiles = async (item: MediaItem, fileList: FileList | null) => {
+    if (!isAdmin || !fileList || fileList.length === 0 || isUploadingEditVariant) return;
+    const picked = Array.from(fileList).filter((f) => detectMediaKind(f.type, f.name) === 'image');
+    if (picked.length === 0) {
+      showFeedback('Pilih file gambar (JPG, PNG, WebP, atau GIF).');
+      return;
+    }
+
+    setIsUploadingEditVariant(true);
+    try {
+      const baseColor = item.colorVariants?.find((v) => v.id === 'default')?.color || '#F97316';
+      const usedColors = new Set<string>([
+        baseColor.toLowerCase(),
+        ...editingColorVariants.map((v) => v.color.toLowerCase()),
+      ]);
+      const added: MediaColorVariant[] = [];
+
+      for (let i = 0; i < picked.length; i += 1) {
+        const file = picked[i];
+        const publicUrl = await uploadBrochureVariantImage(file, item.id);
+        let chosenColor = newVariantColor;
+        let chosenLabel = newVariantLabel.trim().slice(0, 30) || 'Warna';
+
+        if (i > 0 || usedColors.has(chosenColor.toLowerCase())) {
+          const nextPreset =
+            BROCHURE_COLOR_PRESETS.find((p) => !usedColors.has(p.color.toLowerCase())) ??
+            BROCHURE_COLOR_PRESETS[(usedColors.size + i) % BROCHURE_COLOR_PRESETS.length];
+          chosenColor = nextPreset.color;
+          chosenLabel = nextPreset.label;
+        }
+        usedColors.add(chosenColor.toLowerCase());
+
+        added.push({
+          id: `color-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+          label: chosenLabel,
+          color: chosenColor,
+          url: publicUrl,
+        });
+      }
+
+      setEditingColorVariants((prev) => [...prev, ...added]);
+      const nextPreset =
+        BROCHURE_COLOR_PRESETS.find((p) => !usedColors.has(p.color.toLowerCase())) ??
+        BROCHURE_COLOR_PRESETS[0];
+      setNewVariantColor(nextPreset.color);
+      setNewVariantLabel(nextPreset.label);
+      showFeedback(`${added.length} gambar warna siap disimpan. Klik centang hijau untuk simpan.`);
+    } catch (err) {
+      showFeedback(err instanceof Error ? err.message : 'Gagal upload gambar warna.');
+    } finally {
+      setIsUploadingEditVariant(false);
+    }
   };
 
   const handleRemoveEditingColorVariant = (variantId: string, e: React.MouseEvent) => {
@@ -2183,17 +2391,42 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                               </div>
                               <div className="flex items-center gap-1">
                                 <input
+                                  ref={editVariantFileInputRef}
+                                  type="file"
+                                  accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                                  multiple
+                                  onChange={(e) => {
+                                    handleUploadEditVariantFiles(item, e.target.files);
+                                    e.target.value = '';
+                                  }}
+                                  className="hidden"
+                                />
+                                <input
                                   type="url"
                                   value={newVariantUrl}
                                   onChange={(e) => setNewVariantUrl(e.target.value)}
+                                  disabled={isUploadingEditVariant}
                                   placeholder={`Link gambar ${newVariantLabel}...`}
                                   className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[10px] text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-orange-500/50"
                                 />
                                 <button
                                   type="button"
+                                  disabled={isUploadingEditVariant || isRenaming}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    editVariantFileInputRef.current?.click();
+                                  }}
+                                  className="px-1.5 py-1 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-orange-500 hover:text-slate-950 text-slate-700 dark:text-slate-200 text-[10px] font-bold cursor-pointer shrink-0 disabled:opacity-50 flex items-center justify-center"
+                                  title="Upload file gambar warna (bisa pilih banyak)"
+                                >
+                                  <Upload className="w-3 h-3" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isUploadingEditVariant || isRenaming}
                                   onClick={handleAddEditingColorVariant}
-                                  className="px-2 py-1 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-orange-500 hover:text-slate-950 text-white text-[10px] font-bold cursor-pointer shrink-0"
-                                  title="Tambah warna brosur"
+                                  className="px-2 py-1 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-orange-500 hover:text-slate-950 text-white text-[10px] font-bold cursor-pointer shrink-0 disabled:opacity-50"
+                                  title="Tambah warna dari link"
                                 >
                                   +
                                 </button>
@@ -2533,7 +2766,7 @@ export const MediaHub: React.FC<MediaHubProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Simpan ke Media Promo"
-          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
         >
           <form
             onSubmit={(e) => {
@@ -2541,185 +2774,338 @@ export const MediaHub: React.FC<MediaHubProps> = ({
               if (!isSaving) handleConfirmUpload();
             }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-2xl space-y-4"
+            className="w-full max-w-md max-h-[90dvh] flex flex-col rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
           >
-            <div className="flex items-center justify-between">
+            <div className="shrink-0 flex items-center justify-between px-5 pt-5 pb-3 border-b border-slate-100 dark:border-slate-800">
               <h2 className="text-base font-bold text-slate-900 dark:text-white">
                 Simpan ke Media Promo
               </h2>
               <button
                 type="button"
                 disabled={isSaving}
-                onClick={() => setShowUploadModal(false)}
+                onClick={closeUploadModal}
                 className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 cursor-pointer disabled:opacity-50"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 space-y-2 max-h-40 overflow-y-auto">
-              {pendingFiles.map((file, i) => {
-                const kind = detectMediaKind(file.type, file.name);
-                return (
-                  <div key={`${file.name}-${i}`} className="flex items-center gap-2.5 text-xs">
-                    {kind === 'image' ? (
-                      <ImageIcon className="w-4 h-4 text-blue-500 shrink-0" />
-                    ) : kind === 'video' ? (
-                      <Film className="w-4 h-4 text-orange-500 shrink-0" />
-                    ) : (
-                      <FileText className="w-4 h-4 text-slate-500 shrink-0" />
-                    )}
-                    <span className="font-semibold text-slate-800 dark:text-slate-200 truncate flex-1">
-                      {file.name}
-                    </span>
-                    <span className="text-slate-500 tabular-nums shrink-0">
-                      {formatFileSize(file.size)}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-
-            {pendingFiles.length === 1 && (
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="upload-media-title"
-                  className="block text-xs font-semibold text-slate-600 dark:text-slate-300"
-                >
-                  Judul Media
-                </label>
+            <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-4">
+              {allPendingAreImages && (
                 <input
-                  ref={uploadTitleInputRef}
-                  id="upload-media-title"
-                  type="text"
-                  maxLength={200}
-                  value={uploadTitle}
-                  onChange={(e) => setUploadTitle(e.target.value)}
-                  placeholder="Contoh: Brosur Promo Desember"
-                  className="w-full px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40"
+                  ref={extraUploadInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                  multiple
+                  onChange={(e) => {
+                    handleAddExtraUploadImages(e.target.files);
+                    e.target.value = '';
+                  }}
+                  className="hidden"
                 />
-              </div>
-            )}
+              )}
 
-            {hasNonVideoPending && (
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                    Kategori
-                  </label>
-                  {isAdmin && !showUploadAddCategory && (
+              {allPendingAreImages && uploadColorImages.length > 1 && (
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                  <button
+                    type="button"
+                    disabled={isSaving}
+                    onClick={() => setUploadGroupAsColors(true)}
+                    className={`py-2 px-2.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                      uploadGroupAsColors
+                        ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-xs'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    1 Brosur ({uploadColorImages.length} Warna)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSaving}
+                    onClick={() => setUploadGroupAsColors(false)}
+                    className={`py-2 px-2.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                      !uploadGroupAsColors
+                        ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-xs'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    Terpisah ({uploadColorImages.length} Brosur)
+                  </button>
+                </div>
+              )}
+
+              {allPendingAreImages && isMultiColorUploadMode ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      {uploadColorImages.length > 1
+                        ? `Gambar & Tema Warna (${uploadColorImages.length})`
+                        : 'Gambar Brosur'}
+                    </span>
                     <button
                       type="button"
-                      onClick={() => {
-                        setNewMediaCategoryName('');
-                        setShowUploadAddCategory(true);
-                      }}
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-orange-600 dark:text-orange-400 hover:underline cursor-pointer"
+                      disabled={isSaving}
+                      onClick={() => extraUploadInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-orange-500/12 hover:bg-orange-500/20 text-orange-600 dark:text-orange-400 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
                     >
-                      <Plus className="w-3 h-3" />
-                      <span>Kategori Baru</span>
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Tambah Warna Lain</span>
+                    </button>
+                  </div>
+
+                  <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-2.5 space-y-2 max-h-56 overflow-y-auto">
+                    {uploadColorImages.map((entry, idx) => (
+                      <div
+                        key={entry.id}
+                        className="flex items-center gap-2.5 p-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800"
+                      >
+                        <img
+                          src={entry.previewUrl}
+                          alt={entry.file.name}
+                          className="w-11 h-14 rounded-lg object-cover bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0"
+                        />
+                        <div className="flex-1 min-w-0 space-y-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {idx === 0 && uploadColorImages.length > 1 && (
+                              <span className="px-1.5 py-0.5 rounded-md bg-orange-500/15 text-orange-600 dark:text-orange-400 text-[9px] font-bold shrink-0">
+                                Utama
+                              </span>
+                            )}
+                            <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
+                              {entry.file.name}
+                            </span>
+                            <span className="text-[10px] text-slate-400 tabular-nums shrink-0 ml-auto">
+                              {formatFileSize(entry.file.size)}
+                            </span>
+                          </div>
+
+                          {uploadColorImages.length > 1 && (
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                                {entry.label}:
+                              </span>
+                              {BROCHURE_COLOR_PRESETS.map((preset) => {
+                                const isChosen =
+                                  entry.color.toLowerCase() === preset.color.toLowerCase();
+                                return (
+                                  <button
+                                    key={preset.label}
+                                    type="button"
+                                    disabled={isSaving}
+                                    onClick={() =>
+                                      handleSelectUploadImageColor(
+                                        entry.id,
+                                        preset.color,
+                                        preset.label
+                                      )
+                                    }
+                                    style={{ backgroundColor: preset.color }}
+                                    title={`Pilih warna ${preset.label}`}
+                                    aria-label={`Pilih warna ${preset.label}`}
+                                    className={`w-4 h-4 rounded-full border cursor-pointer transition-transform ${
+                                      isChosen
+                                        ? 'border-white dark:border-slate-900 ring-2 ring-slate-900 dark:ring-white scale-110'
+                                        : 'border-black/20 opacity-75 hover:opacity-100 hover:scale-105'
+                                    }`}
+                                  />
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                        {uploadColorImages.length > 1 && (
+                          <button
+                            type="button"
+                            disabled={isSaving}
+                            onClick={() => handleRemoveUploadColorImage(entry.id)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
+                            title="Hapus gambar ini"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {uploadColorImages.length === 1 && (
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => extraUploadInputRef.current?.click()}
+                      className="w-full py-2.5 px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-orange-500 dark:hover:border-orange-400 bg-slate-50/70 dark:bg-slate-950/50 hover:bg-orange-500/5 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-orange-600 dark:hover:text-orange-400 flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      <span>Tambah Multiple Gambar untuk Tema Warna Lain (Opsional)</span>
                     </button>
                   )}
                 </div>
-
-                {showUploadAddCategory && (
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      autoFocus
-                      maxLength={50}
-                      value={newMediaCategoryName}
-                      onChange={(e) => setNewMediaCategoryName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleAddMediaCategory(true);
-                        }
-                      }}
-                      placeholder="Nama kategori baru..."
-                      className="flex-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-orange-400 text-xs text-slate-900 dark:text-white focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      disabled={isAddingMediaCategory || !newMediaCategoryName.trim()}
-                      onClick={() => handleAddMediaCategory(true)}
-                      className="px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
-                    >
-                      Simpan
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowUploadAddCategory(false);
-                        setNewMediaCategoryName('');
-                      }}
-                      className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )}
-
-                <div className="flex flex-wrap gap-1.5">
-                  {allMediaCategories.map((cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setUploadCategory(cat)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
-                        uploadCategory.toLowerCase() === cat.toLowerCase()
-                          ? 'bg-orange-500 text-slate-950 border-orange-500'
-                          : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-                      }`}
-                    >
-                      {cat}
-                    </button>
-                  ))}
+              ) : (
+                <div className="rounded-2xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3 space-y-2 max-h-40 overflow-y-auto">
+                  {pendingFiles.map((file, i) => {
+                    const kind = detectMediaKind(file.type, file.name);
+                    return (
+                      <div key={`${file.name}-${i}`} className="flex items-center gap-2.5 text-xs">
+                        {kind === 'image' ? (
+                          <ImageIcon className="w-4 h-4 text-blue-500 shrink-0" />
+                        ) : kind === 'video' ? (
+                          <Film className="w-4 h-4 text-orange-500 shrink-0" />
+                        ) : (
+                          <FileText className="w-4 h-4 text-slate-500 shrink-0" />
+                        )}
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 truncate flex-1">
+                          {file.name}
+                        </span>
+                        <span className="text-slate-500 tabular-nums shrink-0">
+                          {formatFileSize(file.size)}
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
-              </div>
-            )}
+              )}
 
-            {hasImagePending && (
-              <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-3 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                      Tandai Brosur Baru
-                    </span>
-                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-rose-600 via-red-500 to-orange-500 text-white text-[10px] font-black">
-                      New!!!
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    Tampilkan badge New!!! di preview brosur (manual)
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={uploadIsNew}
-                  onClick={() => setUploadIsNew((prev) => !prev)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                    uploadIsNew
-                      ? 'bg-gradient-to-r from-rose-600 to-orange-500'
-                      : 'bg-slate-300 dark:bg-slate-700'
-                  }`}
-                  title={uploadIsNew ? 'Matikan tag New!!!' : 'Aktifkan tag New!!!'}
-                >
-                  <span
-                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
-                      uploadIsNew ? 'translate-x-6' : 'translate-x-1'
-                    }`}
+              {(pendingFiles.length === 1 || isMultiColorUploadMode) && (
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="upload-media-title"
+                    className="block text-xs font-semibold text-slate-600 dark:text-slate-300"
+                  >
+                    Judul Media
+                  </label>
+                  <input
+                    ref={uploadTitleInputRef}
+                    id="upload-media-title"
+                    type="text"
+                    maxLength={200}
+                    value={uploadTitle}
+                    onChange={(e) => setUploadTitle(e.target.value)}
+                    placeholder="Contoh: Brosur Promo Desember"
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-orange-500/40"
                   />
-                </button>
-              </div>
-            )}
+                </div>
+              )}
 
-            <div className="flex items-center gap-2 pt-2">
+              {hasNonVideoPending && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      Kategori
+                    </label>
+                    {isAdmin && !showUploadAddCategory && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewMediaCategoryName('');
+                          setShowUploadAddCategory(true);
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-orange-600 dark:text-orange-400 hover:underline cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Kategori Baru</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {showUploadAddCategory && (
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        autoFocus
+                        maxLength={50}
+                        value={newMediaCategoryName}
+                        onChange={(e) => setNewMediaCategoryName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddMediaCategory(true);
+                          }
+                        }}
+                        placeholder="Nama kategori baru..."
+                        className="flex-1 px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-orange-400 text-xs text-slate-900 dark:text-white focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        disabled={isAddingMediaCategory || !newMediaCategoryName.trim()}
+                        onClick={() => handleAddMediaCategory(true)}
+                        className="px-2.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                      >
+                        Simpan
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowUploadAddCategory(false);
+                          setNewMediaCategoryName('');
+                        }}
+                        className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-300 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {allMediaCategories.map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setUploadCategory(cat)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
+                          uploadCategory.toLowerCase() === cat.toLowerCase()
+                            ? 'bg-orange-500 text-slate-950 border-orange-500'
+                            : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {hasImagePending && (
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                        Tandai Brosur Baru
+                      </span>
+                      <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-gradient-to-r from-rose-600 via-red-500 to-orange-500 text-white text-[10px] font-black">
+                        New!!!
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      Tampilkan badge New!!! di preview brosur (manual)
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={uploadIsNew}
+                    onClick={() => setUploadIsNew((prev) => !prev)}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                      uploadIsNew
+                        ? 'bg-gradient-to-r from-rose-600 to-orange-500'
+                        : 'bg-slate-300 dark:bg-slate-700'
+                    }`}
+                    title={uploadIsNew ? 'Matikan tag New!!!' : 'Aktifkan tag New!!!'}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform ${
+                        uploadIsNew ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="shrink-0 flex items-center gap-2 px-5 py-3.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900">
               <button
                 type="button"
                 disabled={isSaving}
-                onClick={() => setShowUploadModal(false)}
+                onClick={closeUploadModal}
                 className="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer"
               >
                 Batal
@@ -2729,7 +3115,11 @@ export const MediaHub: React.FC<MediaHubProps> = ({
                 disabled={isSaving}
                 className="flex-1 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-400 text-slate-950 text-xs font-bold cursor-pointer disabled:opacity-50"
               >
-                {isSaving ? 'Menyimpan...' : `Simpan (${pendingFiles.length})`}
+                {isSaving
+                  ? 'Menyimpan...'
+                  : allPendingAreImages && uploadGroupAsColors && uploadColorImages.length > 1
+                    ? `Simpan Brosur (${uploadColorImages.length} Warna)`
+                    : `Simpan (${pendingFiles.length})`}
               </button>
             </div>
           </form>

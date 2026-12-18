@@ -133,4 +133,64 @@ ON CONFLICT (user_id) DO UPDATE
 SET password = EXCLUDED.password,
     updated_at = NOW();
 
+-- =====================================================================
+-- BAGIAN C: TABEL KODE FAT OXYLITE (SIMPAN & IMPORT EXCEL / CSV)
+-- =====================================================================
+
+-- 7. Tabel daftar kode FAT Oxylite tambahan / pengganti
+CREATE TABLE IF NOT EXISTS public.fat_oxylite (
+  fat TEXT PRIMARY KEY,
+  cluster TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'Tersedia',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 8. Tabel metadata mode sinkronisasi FAT ('default' / 'replace')
+CREATE TABLE IF NOT EXISTS public.fat_oxylite_meta (
+  id TEXT PRIMARY KEY,
+  mode TEXT NOT NULL DEFAULT 'default' CHECK (mode IN ('default', 'replace')),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.fat_oxylite ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.fat_oxylite_meta ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow read fat_oxylite" ON public.fat_oxylite;
+CREATE POLICY "Allow read fat_oxylite" ON public.fat_oxylite
+  FOR SELECT
+  USING (true);
+
+DROP POLICY IF EXISTS "Allow insert fat_oxylite" ON public.fat_oxylite;
+CREATE POLICY "Allow insert fat_oxylite" ON public.fat_oxylite
+  FOR INSERT
+  WITH CHECK (char_length(fat) > 0 AND char_length(fat) <= 120);
+
+DROP POLICY IF EXISTS "Allow update fat_oxylite" ON public.fat_oxylite;
+CREATE POLICY "Allow update fat_oxylite" ON public.fat_oxylite
+  FOR UPDATE
+  USING (true)
+  WITH CHECK (char_length(fat) > 0 AND char_length(fat) <= 120);
+
+DROP POLICY IF EXISTS "Allow delete fat_oxylite" ON public.fat_oxylite;
+CREATE POLICY "Allow delete fat_oxylite" ON public.fat_oxylite
+  FOR DELETE
+  USING (true);
+
+DROP POLICY IF EXISTS "Allow read fat_oxylite_meta" ON public.fat_oxylite_meta;
+CREATE POLICY "Allow read fat_oxylite_meta" ON public.fat_oxylite_meta
+  FOR SELECT
+  USING (true);
+
+DROP POLICY IF EXISTS "Allow upsert fat_oxylite_meta" ON public.fat_oxylite_meta;
+CREATE POLICY "Allow upsert fat_oxylite_meta" ON public.fat_oxylite_meta
+  FOR ALL
+  USING (true)
+  WITH CHECK (true);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.fat_oxylite TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.fat_oxylite_meta TO anon, authenticated;
+
+CREATE INDEX IF NOT EXISTS idx_fat_oxylite_updated_at
+  ON public.fat_oxylite (updated_at DESC);
+
 NOTIFY pgrst, 'reload schema';

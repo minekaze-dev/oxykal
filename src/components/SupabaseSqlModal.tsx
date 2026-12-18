@@ -141,6 +141,64 @@ ON CONFLICT (user_id) DO UPDATE
 SET password = EXCLUDED.password,
     updated_at = NOW();
 
+-- =====================================================================
+-- BAGIAN C: TABEL KODE FAT OXYLITE (SIMPAN & IMPORT EXCEL / CSV)
+-- =====================================================================
+
+CREATE TABLE IF NOT EXISTS public.fat_oxylite (
+  fat TEXT PRIMARY KEY,
+  cluster TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'Tersedia',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.fat_oxylite_meta (
+  id TEXT PRIMARY KEY,
+  mode TEXT NOT NULL DEFAULT 'default' CHECK (mode IN ('default', 'replace')),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.fat_oxylite ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.fat_oxylite_meta ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow read fat_oxylite" ON public.fat_oxylite;
+CREATE POLICY "Allow read fat_oxylite" ON public.fat_oxylite
+  FOR SELECT
+  USING (true);
+
+DROP POLICY IF EXISTS "Allow insert fat_oxylite" ON public.fat_oxylite;
+CREATE POLICY "Allow insert fat_oxylite" ON public.fat_oxylite
+  FOR INSERT
+  WITH CHECK (char_length(fat) > 0 AND char_length(fat) <= 120);
+
+DROP POLICY IF EXISTS "Allow update fat_oxylite" ON public.fat_oxylite;
+CREATE POLICY "Allow update fat_oxylite" ON public.fat_oxylite
+  FOR UPDATE
+  USING (true)
+  WITH CHECK (char_length(fat) > 0 AND char_length(fat) <= 120);
+
+DROP POLICY IF EXISTS "Allow delete fat_oxylite" ON public.fat_oxylite;
+CREATE POLICY "Allow delete fat_oxylite" ON public.fat_oxylite
+  FOR DELETE
+  USING (true);
+
+DROP POLICY IF EXISTS "Allow read fat_oxylite_meta" ON public.fat_oxylite_meta;
+CREATE POLICY "Allow read fat_oxylite_meta" ON public.fat_oxylite_meta
+  FOR SELECT
+  USING (true);
+
+DROP POLICY IF EXISTS "Allow upsert fat_oxylite_meta" ON public.fat_oxylite_meta;
+CREATE POLICY "Allow upsert fat_oxylite_meta" ON public.fat_oxylite_meta
+  FOR ALL
+  USING (true)
+  WITH CHECK (true);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.fat_oxylite TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.fat_oxylite_meta TO anon, authenticated;
+
+CREATE INDEX IF NOT EXISTS idx_fat_oxylite_updated_at
+  ON public.fat_oxylite (updated_at DESC);
+
 NOTIFY pgrst, 'reload schema';`;
 
 export const SupabaseSqlModal: React.FC<SupabaseSqlModalProps> = ({ isOpen, onClose }) => {
@@ -171,7 +229,7 @@ export const SupabaseSqlModal: React.FC<SupabaseSqlModalProps> = ({ isOpen, onCl
             </div>
             <div className="min-w-0">
               <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base truncate">
-                Skrip SQL Supabase (Media &amp; Lockscreen)
+                Skrip SQL Supabase (Media, Lockscreen &amp; FAT Oxylite)
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                 Salin dan jalankan di Supabase Dashboard &rarr; SQL Editor
@@ -193,9 +251,9 @@ export const SupabaseSqlModal: React.FC<SupabaseSqlModalProps> = ({ isOpen, onCl
             <ShieldCheck className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
             <p className="text-blue-900 dark:text-blue-200 leading-relaxed">
               Skrip ini membuat bucket Storage <strong>media-promo</strong>, tabel{' '}
-              <strong>media_items</strong> agar upload gambar/video tersimpan ke database, serta
-              tabel <strong>tablet_lock_access</strong> untuk menyimpan User ID &amp; password
-              lockscreen.
+              <strong>media_items</strong>, tabel <strong>tablet_lock_access</strong>, serta
+              tabel <strong>fat_oxylite</strong> &amp; <strong>fat_oxylite_meta</strong> untuk
+              menyimpan daftar kode FAT Oxylite di database.
             </p>
           </div>
 

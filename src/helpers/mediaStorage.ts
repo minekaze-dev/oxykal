@@ -960,10 +960,13 @@ async function migrateLegacyLocalMediaToSupabase(existingIds: Set<string>): Prom
   }
 }
 
+const FAT_SYNC_MIME_TYPE = 'application/x-oxykal-fat-sync';
+
 async function fetchMediaRows(): Promise<SupabaseMediaRow[]> {
   const withNote = await supabase
     .from('media_items')
     .select(MEDIA_SELECT_WITH_NOTE)
+    .neq('mime_type', FAT_SYNC_MIME_TYPE)
     .order('created_at', { ascending: false })
     .limit(100);
 
@@ -975,6 +978,7 @@ async function fetchMediaRows(): Promise<SupabaseMediaRow[]> {
     const legacy = await supabase
       .from('media_items')
       .select(MEDIA_SELECT_LEGACY)
+      .neq('mime_type', FAT_SYNC_MIME_TYPE)
       .order('created_at', { ascending: false })
       .limit(100);
 

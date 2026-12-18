@@ -20,11 +20,16 @@ import {
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import fatDataRaw from '../data/fatOxyliteData.json';
+import { SupabaseSqlModal } from './SupabaseSqlModal';
 import {
   FatRecord,
-  loadCustomFatRecords,
-  saveCustomFatRecords,
-  clearCustomFatRecords,
+  FatDatasetMode,
+  loadCustomFatDataset,
+  saveCustomFatDataset,
+  clearCustomFatDataset,
+  loadFatSyncFromSupabase,
+  saveFatSyncToSupabase,
+  clearFatSyncFromSupabase,
 } from '../helpers/fatStorage';
 
 export type { FatRecord };
@@ -34,7 +39,55 @@ interface IndexedFatRecord extends FatRecord {
   fatCompact: string;
 }
 
-const DEFAULT_FAT_RECORDS: FatRecord[] = fatDataRaw as FatRecord[];
+const DEFAULT_FAT_RECORDS: FatRecord[] = (fatDataRaw as FatRecord[]).filter(
+  (r) => r.has1 || r.has2
+);
+const DEFAULT_FAT_KEY_SET = new Set(
+  DEFAULT_FAT_RECORDS.map((r) => r.fat.trim().toUpperCase())
+);
+
+function buildRecordsFromSync(mode: FatDatasetMode, syncedFats: string[]): FatRecord[] {
+  const seen = new Set<string>();
+  if (mode === 'replace') {
+    const replaced: FatRecord[] = [];
+    for (const raw of syncedFats) {
+      const fat = raw.trim();
+      if (!fat) continue;
+      const key = fat.toUpperCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      replaced.push({ fat, cluster: '', has1: true, has2: false });
+    }
+    return replaced;
+  }
+
+  const added: FatRecord[] = [];
+  for (const raw of syncedFats) {
+    const fat = raw.trim();
+    if (!fat) continue;
+    const key = fat.toUpperCase();
+    if (seen.has(key) || DEFAULT_FAT_KEY_SET.has(key)) continue;
+    seen.add(key);
+    added.push({ fat, cluster: '', has1: true, has2: false });
+  }
+  return added.length > 0 ? [...added, ...DEFAULT_FAT_RECORDS] : DEFAULT_FAT_RECORDS;
+}
+
+function extractFatsForSupabase(records: FatRecord[], mode: FatDatasetMode): string[] {
+  const seen = new Set<string>();
+  const fats: string[] = [];
+  for (const r of records) {
+    if (!r.has1 && !r.has2) continue;
+    const fat = r.fat.trim();
+    if (!fat) continue;
+    const key = fat.toUpperCase();
+    if (seen.has(key)) continue;
+    if (mode === 'default' && DEFAULT_FAT_KEY_SET.has(key)) continue;
+    seen.add(key);
+    fats.push(fat);
+  }
+  return fats;
+}
 
 interface FatOxyliteViewProps {
   darkMode: boolean;
@@ -387,6 +440,7 @@ export const FatOxyliteView: React.FC<FatOxyliteViewProps> = ({
   onAdminClick,
 }) => {
   const [records, setRecords] = useState<FatRecord[]>(DEFAULT_FAT_RECORDS);
+  const [datasetMode, setDatasetMode] = useState<FatDatasetMode>('default');
   const [isCustomData, setIsCustomData] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [displayLimit, setDisplayLimit] = useState<number>(100);
@@ -395,23 +449,62 @@ export const FatOxyliteView: React.FC<FatOxyliteViewProps> = ({
     null
   );
 
-  // Import modal state
+  // Import & SQL modal state
   const [isImportModalOpen, setIsImportModalOpen] = useState<boolean>(false);
+  const [isSqlModalOpen, setIsSqlModalOpen] = useState<boolean>(false);
   const [importMode, setImportMode] = useState<ImportMode>('append');
   const [isImporting, setIsImporting] = useState<boolean>(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const tableScrollRef = useRef<HTMLDivElement | null>(null);
+  const hasUserMutatedRef = useRef<boolean>(false);
 
-  // Load persisted custom/appended FAT dataset from IndexedDB on mount
+  // Hydrate from local IndexedDB cache immediately, then sync authoritative state from Supabase
   useEffect(() => {
     let cancelled = false;
-    loadCustomFatRecords().then((saved) => {
-      if (!cancelled && saved && saved.length > 0) {
-        setRecords(saved);
-        setIsCustomData(true);
+
+    const initDataset = async () => {
+      const localSaved = await loadCustomFatDataset();
+      if (!cancelled && !hasUserMutatedRef.current && localSaved && localSaved.records.length > 0) {
+        const mergedLocal =
+          localSaved.mode === 'replace'
+            ? localSaved.records
+            : buildRecordsFromSync(
+                'default',
+                localSaved.records.map((r) => r.fat)
+              );
+        setRecords(mergedLocal);
+        setDatasetMode(localSaved.mode);
+        setIsCustomData(
+          localSaved.mode === 'replace' || mergedLocal.length !== DEFAULT_FAT_RECORDS.length
+        );
       }
-    });
+
+      try {
+        const remoteSync = await loadFatSyncFromSupabase();
+        if (cancelled || hasUserMutatedRef.current) return;
+
+        if (remoteSync) {
+          const syncedRecords = buildRecordsFromSync(remoteSync.mode, remoteSync.fats);
+          setRecords(syncedRecords);
+          setDatasetMode(remoteSync.mode);
+          setIsCustomData(
+            remoteSync.mode === 'replace' || syncedRecords.length !== DEFAULT_FAT_RECORDS.length
+          );
+          await saveCustomFatDataset(syncedRecords, remoteSync.mode);
+        } else if (localSaved && localSaved.records.length > 0) {
+          // One-time migration if this browser had local custom FAT additions prior to Supabase sync
+          const localFatsToSync = extractFatsForSupabase(localSaved.records, localSaved.mode);
+          if (localSaved.mode === 'replace' || localFatsToSync.length > 0) {
+            await saveFatSyncToSupabase(localFatsToSync, localSaved.mode);
+          }
+        }
+      } catch (err) {
+        console.warn('FAT Supabase initial sync warning:', err);
+      }
+    };
+
+    initDataset();
     return () => {
       cancelled = true;
     };
@@ -492,6 +585,7 @@ export const FatOxyliteView: React.FC<FatOxyliteViewProps> = ({
     e.target.value = '';
     if (!file) return;
 
+    hasUserMutatedRef.current = true;
     setIsImporting(true);
     try {
       const parsed = await parseFatSpreadsheet(file);
@@ -503,21 +597,46 @@ export const FatOxyliteView: React.FC<FatOxyliteViewProps> = ({
       }
 
       if (importMode === 'replace') {
-        await saveCustomFatRecords(parsed.records);
+        const nextMode: FatDatasetMode = 'replace';
+        const fatsToSave = extractFatsForSupabase(parsed.records, nextMode);
+        await saveCustomFatDataset(parsed.records, nextMode);
         setRecords(parsed.records);
+        setDatasetMode(nextMode);
         setIsCustomData(true);
         setSearchQuery('');
         setDisplayLimit(100);
         if (tableScrollRef.current) {
           tableScrollRef.current.scrollTop = 0;
         }
-        setUploadNotice({
-          type: 'success',
-          text: `Berhasil mengganti semua data dengan ${parsed.records.length.toLocaleString()} kode FAT dari ${file.name}.`,
-        });
+
+        try {
+          await saveFatSyncToSupabase(fatsToSave, nextMode);
+          setUploadNotice({
+            type: 'success',
+            text: `Berhasil mengganti semua data dengan ${parsed.records.length.toLocaleString()} kode FAT dari ${file.name} & tersimpan ke database Supabase.`,
+          });
+        } catch (dbErr) {
+          const msg = dbErr instanceof Error ? dbErr.message : 'Gagal sinkronisasi ke Supabase.';
+          setUploadNotice({
+            type: 'error',
+            text: `Data diganti di perangkat ini, namun gagal simpan ke Supabase: ${msg}`,
+          });
+        }
       } else {
-        // Mode Tambah FAT: gabung berdasarkan Kode FAT
-        const nextRecords = [...records];
+        // Pull latest Supabase state before merging so concurrent admin uploads aren't overwritten
+        let baseRecords = records;
+        let baseMode: FatDatasetMode = datasetMode;
+        try {
+          const latestRemote = await loadFatSyncFromSupabase();
+          if (latestRemote) {
+            baseMode = latestRemote.mode;
+            baseRecords = buildRecordsFromSync(latestRemote.mode, latestRemote.fats);
+          }
+        } catch {
+          // Proceed using current records if offline
+        }
+
+        const nextRecords = [...baseRecords];
         const existingIndexByKey = new Map<string, number>();
         for (let i = 0; i < nextRecords.length; i++) {
           existingIndexByKey.set(nextRecords[i].fat.trim().toUpperCase(), i);
@@ -555,9 +674,11 @@ export const FatOxyliteView: React.FC<FatOxyliteViewProps> = ({
         }
 
         const merged = newlyAdded.length > 0 ? [...newlyAdded, ...nextRecords] : nextRecords;
-        await saveCustomFatRecords(merged);
+        const fatsToSave = extractFatsForSupabase(merged, baseMode);
+        await saveCustomFatDataset(merged, baseMode);
         setRecords(merged);
-        setIsCustomData(true);
+        setDatasetMode(baseMode);
+        setIsCustomData(baseMode === 'replace' || fatsToSave.length > 0);
         setSearchQuery('');
         setDisplayLimit(100);
         if (tableScrollRef.current) {
@@ -575,10 +696,20 @@ export const FatOxyliteView: React.FC<FatOxyliteViewProps> = ({
           parts.push(`Semua ${duplicateCount.toLocaleString()} kode FAT sudah ada di daftar`);
         }
         const activeCount = merged.filter((r) => r.has1 || r.has2).length;
-        setUploadNotice({
-          type: 'success',
-          text: `${parts.join(', ')} dari ${file.name}. Total: ${activeCount.toLocaleString()} FAT.`,
-        });
+
+        try {
+          await saveFatSyncToSupabase(fatsToSave, baseMode);
+          setUploadNotice({
+            type: 'success',
+            text: `${parts.join(', ')} dari ${file.name} & tersimpan ke database Supabase. Total: ${activeCount.toLocaleString()} FAT.`,
+          });
+        } catch (dbErr) {
+          const msg = dbErr instanceof Error ? dbErr.message : 'Gagal sinkronisasi ke Supabase.';
+          setUploadNotice({
+            type: 'error',
+            text: `${parts.join(', ')} secara lokal, namun gagal simpan ke Supabase: ${msg}`,
+          });
+        }
       }
 
       setIsImportModalOpen(false);
@@ -594,16 +725,34 @@ export const FatOxyliteView: React.FC<FatOxyliteViewProps> = ({
   };
 
   const handleResetDefaultData = async () => {
-    await clearCustomFatRecords();
-    setRecords(DEFAULT_FAT_RECORDS);
-    setIsCustomData(false);
-    setSearchQuery('');
-    setDisplayLimit(100);
-    setIsImportModalOpen(false);
-    setUploadNotice({
-      type: 'success',
-      text: `Data FAT dikembalikan ke data awal (${DEFAULT_FAT_RECORDS.length.toLocaleString()} FAT).`,
-    });
+    hasUserMutatedRef.current = true;
+    setIsImporting(true);
+    try {
+      await clearCustomFatDataset();
+      await clearFatSyncFromSupabase();
+      setRecords(DEFAULT_FAT_RECORDS);
+      setDatasetMode('default');
+      setIsCustomData(false);
+      setSearchQuery('');
+      setDisplayLimit(100);
+      setIsImportModalOpen(false);
+      setUploadNotice({
+        type: 'success',
+        text: `Data FAT dikembalikan ke data awal (${DEFAULT_FAT_RECORDS.length.toLocaleString()} FAT) & database Supabase diperbarui.`,
+      });
+    } catch (dbErr) {
+      setRecords(DEFAULT_FAT_RECORDS);
+      setDatasetMode('default');
+      setIsCustomData(false);
+      setIsImportModalOpen(false);
+      const msg = dbErr instanceof Error ? dbErr.message : 'Gagal mereset data Supabase.';
+      setUploadNotice({
+        type: 'error',
+        text: `Data lokal direset, namun gagal mereset database Supabase: ${msg}`,
+      });
+    } finally {
+      setIsImporting(false);
+    }
   };
 
   return (
@@ -913,7 +1062,7 @@ export const FatOxyliteView: React.FC<FatOxyliteViewProps> = ({
               {/* Info */}
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
                 <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Kode FAT yang terbaca dari file Excel / CSV otomatis masuk ke daftar dengan status <span className="font-bold text-emerald-600 dark:text-emerald-400">Tersedia</span>.
+                  Kode FAT yang diimpor dari Excel / CSV otomatis berstatus <span className="font-bold text-emerald-600 dark:text-emerald-400">Tersedia</span> dan langsung disimpan ke database Supabase agar tetap sinkron di semua perangkat.
                 </p>
               </div>
 
@@ -928,7 +1077,7 @@ export const FatOxyliteView: React.FC<FatOxyliteViewProps> = ({
                   <Upload className="w-4 h-4" />
                   <span>
                     {isImporting
-                      ? 'Memproses File...'
+                      ? 'Menyimpan ke Supabase...'
                       : importMode === 'append'
                         ? 'Pilih File Excel / CSV untuk Tambah FAT'
                         : 'Pilih File Excel / CSV untuk Ganti Semua'}
@@ -946,11 +1095,26 @@ export const FatOxyliteView: React.FC<FatOxyliteViewProps> = ({
                     <span>Reset ke Data Awal ({DEFAULT_FAT_RECORDS.length.toLocaleString()} FAT)</span>
                   </button>
                 )}
+
+                <button
+                  type="button"
+                  disabled={isImporting}
+                  onClick={() => setIsSqlModalOpen(true)}
+                  className="w-full py-2 px-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 hover:bg-emerald-100 dark:hover:bg-emerald-500/20 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Database className="w-3.5 h-3.5" />
+                  <span>Salin Skrip SQL Supabase (fat_oxylite)</span>
+                </button>
               </div>
             </div>
           </div>
         </div>
       )}
+
+      <SupabaseSqlModal
+        isOpen={isSqlModalOpen}
+        onClose={() => setIsSqlModalOpen(false)}
+      />
     </div>
   );
 };

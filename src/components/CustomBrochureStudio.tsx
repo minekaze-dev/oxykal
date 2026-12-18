@@ -81,6 +81,8 @@ interface PriceCardBox {
   x: number; // normalized 0..1
   y: number; // normalized 0..1
   scale: number; // 0.42..1.1
+  speedFontScale?: number; // 0.6..1.6
+  priceFontScale?: number; // 0.6..1.6
 }
 
 interface PlacedSticker {
@@ -932,6 +934,9 @@ function renderCustomBrochureCanvas(
       gridGap,
       tileH,
     } = layoutInfo;
+    const speedFontScale = box.speedFontScale ?? 1;
+    const priceFontScale = box.priceFontScale ?? 1;
+    const unitFontScale = Math.max(0.75, Math.min(1.3, priceFontScale));
 
     ctx.save();
     ctx.shadowColor = 'rgba(15, 23, 42, 0.34)';
@@ -1003,7 +1008,7 @@ function renderCustomBrochureCanvas(
         drawRoundedRect(ctx, tx + (w - pillW) / 2, ty + Math.round(14 * vScale), pillW, pillH, pillH / 2);
         ctx.fill();
         ctx.fillStyle = theme.speedPillText;
-        ctx.font = `800 ${Math.round((isWide ? 22 : 25) * vScale)}px "Fredoka", system-ui, sans-serif`;
+        ctx.font = `800 ${Math.max(11, Math.round((isWide ? 22 : 25) * vScale * speedFontScale))}px "Fredoka", system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(
@@ -1016,7 +1021,7 @@ function renderCustomBrochureCanvas(
         // Price bottom
         ctx.fillStyle = theme.priceText;
         const baseGridPriceSize = isWide ? 30 : pkgs.length <= 2 ? 38 : 34;
-        ctx.font = `800 ${Math.round(baseGridPriceSize * vScale)}px system-ui, -apple-system, sans-serif`;
+        ctx.font = `800 ${Math.max(12, Math.round(baseGridPriceSize * vScale * priceFontScale))}px system-ui, -apple-system, sans-serif`;
         ctx.fillText(
           pkg.price || 'Rp -',
           tx + w / 2,
@@ -1026,7 +1031,7 @@ function renderCustomBrochureCanvas(
 
         if (pkg.unit.trim()) {
           ctx.fillStyle = '#64748B';
-          ctx.font = `600 ${Math.round((isWide ? 16 : 18) * vScale)}px system-ui, sans-serif`;
+          ctx.font = `600 ${Math.max(10, Math.round((isWide ? 16 : 18) * vScale * unitFontScale))}px system-ui, sans-serif`;
           ctx.fillText(
             pkg.unit.trim(),
             tx + w / 2,
@@ -1066,7 +1071,10 @@ function renderCustomBrochureCanvas(
         ctx.fill();
 
         ctx.fillStyle = theme.speedPillText;
-        const speedSize = Math.round((isWide ? 26 : pkgs.length >= 6 ? 28 : 32) * vScale);
+        const speedSize = Math.max(
+          11,
+          Math.round((isWide ? 26 : pkgs.length >= 6 ? 28 : 32) * vScale * speedFontScale)
+        );
         ctx.font = `800 ${speedSize}px "Fredoka", system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -1078,12 +1086,15 @@ function renderCustomBrochureCanvas(
         const rightPad = contentX + contentW - Math.round(20 * vScale);
         if (unitText) {
           ctx.fillStyle = '#64748B';
-          ctx.font = `700 ${Math.round((isWide ? 18 : 20) * vScale)}px system-ui, sans-serif`;
+          ctx.font = `700 ${Math.max(10, Math.round((isWide ? 18 : 20) * vScale * unitFontScale))}px system-ui, sans-serif`;
           ctx.fillText(unitText, rightPad, ry + rowH / 2 + 2);
         }
         const unitW = unitText ? ctx.measureText(unitText).width + 6 : 0;
         ctx.fillStyle = theme.priceText;
-        const rowPriceSize = Math.round((isWide ? 32 : pkgs.length >= 6 ? 34 : 40) * vScale);
+        const rowPriceSize = Math.max(
+          12,
+          Math.round((isWide ? 32 : pkgs.length >= 6 ? 34 : 40) * vScale * priceFontScale)
+        );
         ctx.font = `800 ${rowPriceSize}px system-ui, -apple-system, sans-serif`;
         ctx.fillText(
           pkg.price || 'Rp -',
@@ -2561,6 +2572,71 @@ export const CustomBrochureStudio: React.FC<CustomBrochureStudioProps> = ({
                           <span>Tambah Paket</span>
                         </button>
                       )}
+                    </div>
+
+                    {/* Speed & Price Font Size Sliders */}
+                    <div className="grid grid-cols-2 gap-3 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                      <label className="space-y-1 block">
+                        <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          <span>Font Speed</span>
+                          <div className="flex items-center gap-1.5">
+                            {Math.abs((activeBox.speedFontScale ?? 1) - 1) > 0.01 && (
+                              <button
+                                type="button"
+                                onClick={() => updateActiveBox({ speedFontScale: 1 })}
+                                className="text-[10px] font-bold text-orange-500 hover:underline cursor-pointer"
+                              >
+                                Reset
+                              </button>
+                            )}
+                            <span className="tabular-nums">
+                              {Math.round((activeBox.speedFontScale ?? 1) * 100)}%
+                            </span>
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.6}
+                          max={1.6}
+                          step={0.05}
+                          value={activeBox.speedFontScale ?? 1}
+                          onChange={(e) =>
+                            updateActiveBox({ speedFontScale: Number(e.target.value) })
+                          }
+                          className="w-full accent-orange-500"
+                        />
+                      </label>
+
+                      <label className="space-y-1 block">
+                        <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          <span>Font Harga</span>
+                          <div className="flex items-center gap-1.5">
+                            {Math.abs((activeBox.priceFontScale ?? 1) - 1) > 0.01 && (
+                              <button
+                                type="button"
+                                onClick={() => updateActiveBox({ priceFontScale: 1 })}
+                                className="text-[10px] font-bold text-orange-500 hover:underline cursor-pointer"
+                              >
+                                Reset
+                              </button>
+                            )}
+                            <span className="tabular-nums">
+                              {Math.round((activeBox.priceFontScale ?? 1) * 100)}%
+                            </span>
+                          </div>
+                        </div>
+                        <input
+                          type="range"
+                          min={0.6}
+                          max={1.6}
+                          step={0.05}
+                          value={activeBox.priceFontScale ?? 1}
+                          onChange={(e) =>
+                            updateActiveBox({ priceFontScale: Number(e.target.value) })
+                          }
+                          className="w-full accent-orange-500"
+                        />
+                      </label>
                     </div>
 
                     <div className="space-y-1.5">

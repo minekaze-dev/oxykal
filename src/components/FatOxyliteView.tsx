@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   Home,
   Search,
@@ -13,20 +13,25 @@ import {
   Copy,
   Upload,
   AlertCircle,
+  FileSpreadsheet,
+  PlusCircle,
+  RefreshCw,
+  RotateCcw,
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import fatDataRaw from '../data/fatOxyliteData.json';
+import {
+  FatRecord,
+  loadCustomFatRecords,
+  saveCustomFatRecords,
+  clearCustomFatRecords,
+} from '../helpers/fatStorage';
 
-export interface FatRecord {
-  fat: string;
-  cluster: string;
-  has1: boolean;
-  has2: boolean;
-}
+export type { FatRecord };
 
 interface IndexedFatRecord extends FatRecord {
   fatLower: string;
   fatCompact: string;
-  clusterLower: string;
 }
 
 const DEFAULT_FAT_RECORDS: FatRecord[] = fatDataRaw as FatRecord[];
@@ -40,61 +45,337 @@ interface FatOxyliteViewProps {
   onAdminClick: () => void;
 }
 
-type StatusFilter = 'all' | 'oxylite1' | 'oxylite2';
+type ImportMode = 'append' | 'replace';
 
-function parseFatCsv(text: string): { records: FatRecord[]; error?: string } {
-  const lines = text.split(/\r?\n/);
-  if (lines.length < 2) {
-    return { records: [], error: 'File CSV kosong atau tidak memiliki baris data.' };
+interface ParseFatResult {
+  records: FatRecord[];
+  sheetName?: string;
+  error?: string;
+}
+
+function normalizeHeaderCell(val: unknown): string {
+  return String(val ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ');
+}
+
+function isKodeFatHeader(h: string): boolean {
+  return (
+    h === 'kode fat' ||
+    h === 'kodefat' ||
+    h === 'fat' ||
+    h === 'fat code' ||
+    h === 'id fat' ||
+    h === 'fat id' ||
+    h === 'nama fat'
+  );
+}
+
+function isLooseFatHeader(h: string): boolean {
+  return /\bfat\b/.test(h) && !h.includes('manfaat') && !h.includes('sifat');
+}
+
+function isClusterHeader(h: string): boolean {
+  return h === 'cluster' || h === 'nama cluster' || h === 'area';
+}
+
+function isLevelHeader(h: string): boolean {
+  return (
+    h === 'level' ||
+    h === 'oxylite level' ||
+    h === 'paket' ||
+    h === 'jenis' ||
+    h === 'status' ||
+    h === 'oxylite'
+  );
+}
+
+function isOxylite1Header(h: string): boolean {
+  return h === 'oxylite 1' || h === 'oxylite1' || h === 'oxy 1' || h === 'oxy1' || h === 'has1';
+}
+
+function isOxylite2Header(h: string): boolean {
+  return h === 'oxylite 2' || h === 'oxylite2' || h === 'oxy 2' || h === 'oxy2' || h === 'has2';
+}
+
+function parseCellBoolean(val: unknown): boolean | null {
+  if (typeof val === 'boolean') return val;
+  if (typeof val === 'number') {
+    if (val === 1) return true;
+    if (val === 0) return false;
+  }
+  const s = String(val ?? '')
+    .trim()
+    .toLowerCase();
+  if (!s) return null;
+  if (
+    s === 'ada' ||
+    s === 'ya' ||
+    s === 'yes' ||
+    s === 'true' ||
+    s === '1' ||
+    s === 'v' ||
+    s === '✓' ||
+    s === '✔' ||
+    s === 'ok' ||
+    s === 'tersedia' ||
+    s === 'aktif' ||
+    s === 'active' ||
+    s === 'y' ||
+    s.startsWith('oxylite')
+  ) {
+    return true;
+  }
+  if (
+    s === 'tidak' ||
+    s === 'no' ||
+    s === 'false' ||
+    s === '0' ||
+    s === '-' ||
+    s === '✗' ||
+    s === '✘' ||
+    s === 'none' ||
+    s === 'null' ||
+    s === 'n/a' ||
+    s === 'na' ||
+    s === 'kosong'
+  ) {
+    return false;
+  }
+  return null;
+}
+
+function looksLikeFatCode(val: string): boolean {
+  const trimmed = val.trim();
+  if (trimmed.length < 5 || /\s/.test(trimmed)) return false;
+  return /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+){2,}$/.test(trimmed);
+}
+
+function detectCsvDelimiter(text: string): string {
+  const sampleLines = text.split(/\r?\n/).slice(0, 5).join('\n');
+  const commaCount = (sampleLines.match(/,/g) || []).length;
+  const semiCount = (sampleLines.match(/;/g) || []).length;
+  const tabCount = (sampleLines.match(/\t/g) || []).length;
+  if (semiCount > commaCount && semiCount >= tabCount) return ';';
+  if (tabCount > commaCount && tabCount > semiCount) return '\t';
+  return ',';
+}
+
+function extractSheetRows(
+  workbook: XLSX.WorkBook,
+  preferredSheetNames: string[]
+): { sheetName: string; rows: unknown[][] }[] {
+  const orderedNames = [...workbook.SheetNames].sort((a, b) => {
+    const aPref = preferredSheetNames.includes(a.trim().toLowerCase()) ? 0 : 1;
+    const bPref = preferredSheetNames.includes(b.trim().toLowerCase()) ? 0 : 1;
+    return aPref - bPref;
+  });
+
+  return orderedNames
+    .map((name) => {
+      const sheet = workbook.Sheets[name];
+      if (!sheet) return { sheetName: name, rows: [] };
+      const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
+        header: 1,
+        defval: '',
+        blankrows: false,
+      });
+      return { sheetName: name, rows };
+    })
+    .filter((entry) => entry.rows.length > 0);
+}
+
+async function parseFatSpreadsheet(file: File): Promise<ParseFatResult> {
+  const isCsv = file.name.toLowerCase().endsWith('.csv') || file.type === 'text/csv';
+
+  let workbook: XLSX.WorkBook;
+  if (isCsv) {
+    const text = await file.text();
+    if (!text.trim()) {
+      return { records: [], error: 'File CSV kosong.' };
+    }
+    const delimiter = detectCsvDelimiter(text);
+    workbook = XLSX.read(text, { type: 'string', FS: delimiter, raw: false });
+  } else {
+    const buffer = await file.arrayBuffer();
+    workbook = XLSX.read(buffer, { type: 'array', raw: false });
   }
 
-  const headerCols = lines[0].split(',').map((h) => h.trim().toLowerCase());
-  const fatIdx = headerCols.findIndex((h) => h === 'fat' || h === 'kode fat');
-  const clusterIdx = headerCols.findIndex((h) => h === 'cluster');
-  const levelIdx = headerCols.findIndex((h) => h === 'level');
-
-  if (fatIdx === -1 || levelIdx === -1) {
+  const sheets = extractSheetRows(workbook, ['fat oxylite', 'fat_oxylite', 'fat']);
+  if (sheets.length === 0) {
     return {
       records: [],
-      error:
-        'Kolom "FAT" dan "Level" tidak ditemukan. Pastikan Anda mengupload tab sheet "FAT OXYLITE" (bukan tab absensi/performa).',
+      error: 'File tidak memiliki data yang dapat dibaca.',
     };
   }
 
-  const byFat = new Map<string, { fat: string; cluster: string; lvls: Set<string> }>();
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i];
-    if (!line || !line.trim()) continue;
-    const cols = line.split(',');
-    const fat = (cols[fatIdx] || '').trim();
-    if (!fat) continue;
-    const cluster = clusterIdx >= 0 ? (cols[clusterIdx] || '').trim() : '';
-    const lvl = (cols[levelIdx] || '').trim();
+  // Find best sheet + header row containing Kode FAT / FAT column
+  let chosenSheetName = sheets[0].sheetName;
+  let chosenRows = sheets[0].rows;
+  let headerRowIdx = -1;
+  let fatIdx = -1;
+  let clusterIdx = -1;
+  let levelIdx = -1;
+  let oxy1Idx = -1;
+  let oxy2Idx = -1;
+  let headlessKodeOnly = false;
 
-    let entry = byFat.get(fat);
-    if (!entry) {
-      entry = { fat, cluster, lvls: new Set<string>() };
-      byFat.set(fat, entry);
+  for (const sheet of sheets) {
+    const scanLimit = Math.min(sheet.rows.length, 15);
+    for (let r = 0; r < scanLimit; r++) {
+      const row = sheet.rows[r] || [];
+      const headers = row.map(normalizeHeaderCell);
+      let candidateFatIdx = headers.findIndex(isKodeFatHeader);
+      if (candidateFatIdx === -1) {
+        candidateFatIdx = headers.findIndex(isLooseFatHeader);
+      }
+      if (candidateFatIdx !== -1) {
+        chosenSheetName = sheet.sheetName;
+        chosenRows = sheet.rows;
+        headerRowIdx = r;
+        fatIdx = candidateFatIdx;
+        clusterIdx = headers.findIndex(isClusterHeader);
+        levelIdx = headers.findIndex(isLevelHeader);
+        oxy1Idx = headers.findIndex(isOxylite1Header);
+        oxy2Idx = headers.findIndex(isOxylite2Header);
+        break;
+      }
     }
-    if (!entry.cluster && cluster) entry.cluster = cluster;
-    if (lvl) entry.lvls.add(lvl);
+    if (headerRowIdx !== -1) break;
   }
 
+  // Fallback: single-column or headerless list of FAT codes (e.g. "BDG-ANR-D01-S01-A01")
+  if (headerRowIdx === -1) {
+    for (const sheet of sheets) {
+      const firstRow = sheet.rows[0] || [];
+      const matchCol = firstRow.findIndex((cell) => looksLikeFatCode(String(cell ?? '')));
+      if (matchCol !== -1) {
+        chosenSheetName = sheet.sheetName;
+        chosenRows = sheet.rows;
+        headerRowIdx = -1;
+        fatIdx = matchCol;
+        headlessKodeOnly = true;
+        break;
+      }
+    }
+  }
+
+  if (fatIdx === -1) {
+    return {
+      records: [],
+      error:
+        'Kolom "Kode FAT" / "FAT" tidak ditemukan di file Excel/CSV. Pastikan ada header kolom "Kode FAT" atau "FAT".',
+    };
+  }
+
+  const startRow = headlessKodeOnly ? 0 : headerRowIdx + 1;
+  const hasExplicitOxyCols = oxy1Idx !== -1 || oxy2Idx !== -1;
+  const hasLevelCol = levelIdx !== -1;
+
+  interface TempEntry {
+    fat: string;
+    cluster: string;
+    available: boolean;
+    hasExplicitValue: boolean;
+  }
+
+  const byFatKey = new Map<string, TempEntry>();
+
+  for (let i = startRow; i < chosenRows.length; i++) {
+    const row = chosenRows[i];
+    if (!row || row.length === 0) continue;
+
+    const rawFat = String(row[fatIdx] ?? '').trim();
+    if (!rawFat) continue;
+
+    const fatCheck = rawFat.toLowerCase();
+    if (
+      fatCheck === 'kode fat' ||
+      fatCheck === 'fat' ||
+      fatCheck === 'total' ||
+      fatCheck === 'grand total'
+    ) {
+      continue;
+    }
+
+    const fatKey = rawFat.toUpperCase();
+    const cluster = clusterIdx >= 0 ? String(row[clusterIdx] ?? '').trim() : '';
+
+    let entry = byFatKey.get(fatKey);
+    if (!entry) {
+      entry = {
+        fat: rawFat,
+        cluster,
+        available: false,
+        hasExplicitValue: false,
+      };
+      byFatKey.set(fatKey, entry);
+    } else if (!entry.cluster && cluster) {
+      entry.cluster = cluster;
+    }
+
+    if (hasExplicitOxyCols) {
+      const v1 = oxy1Idx >= 0 ? parseCellBoolean(row[oxy1Idx]) : null;
+      const v2 = oxy2Idx >= 0 ? parseCellBoolean(row[oxy2Idx]) : null;
+      if (v1 === true || v2 === true) {
+        entry.available = true;
+      }
+      if (v1 !== null || v2 !== null) {
+        entry.hasExplicitValue = true;
+      }
+    } else if (hasLevelCol) {
+      const rawLvl = String(row[levelIdx] ?? '').trim();
+      const lowerLvl = rawLvl.toLowerCase();
+      const compactLvl = lowerLvl.replace(/[\s_-]+/g, '');
+      if (compactLvl) {
+        const boolParsed = parseCellBoolean(rawLvl);
+        const isOxylite =
+          boolParsed === true ||
+          compactLvl.includes('oxylite') ||
+          compactLvl.includes('oxy1') ||
+          compactLvl.includes('oxy2') ||
+          compactLvl === '1' ||
+          compactLvl === '2';
+
+        if (isOxylite) {
+          entry.available = true;
+          entry.hasExplicitValue = true;
+        } else if (boolParsed === false || compactLvl.includes('non')) {
+          entry.hasExplicitValue = true;
+        }
+      }
+    }
+  }
+
+  const anyExplicitValues =
+    hasExplicitOxyCols ||
+    (hasLevelCol && Array.from(byFatKey.values()).some((e) => e.hasExplicitValue));
+
   const records: FatRecord[] = [];
-  for (const entry of byFat.values()) {
-    const lowerLvls = Array.from(entry.lvls).map((l) => l.toLowerCase());
-    const has1 = lowerLvls.some((l) => l === 'oxylite1' || l.startsWith('oxylite1_'));
-    const has2 = lowerLvls.some((l) => l === 'oxylite2' || l.startsWith('oxylite2_'));
-    if (!has1 && !has2) continue;
+  for (const entry of byFatKey.values()) {
+    if (anyExplicitValues && !entry.available) continue;
     records.push({
       fat: entry.fat,
       cluster: entry.cluster,
-      has1,
-      has2,
+      has1: true,
+      has2: false,
     });
   }
 
-  return { records };
+  if (records.length === 0) {
+    return {
+      records: [],
+      sheetName: chosenSheetName,
+      error: 'Tidak ada baris Kode FAT Oxylite yang valid ditemukan di file tersebut.',
+    };
+  }
+
+  return {
+    records,
+    sheetName: chosenSheetName,
+  };
 }
 
 export const FatOxyliteView: React.FC<FatOxyliteViewProps> = ({
@@ -106,58 +387,67 @@ export const FatOxyliteView: React.FC<FatOxyliteViewProps> = ({
   onAdminClick,
 }) => {
   const [records, setRecords] = useState<FatRecord[]>(DEFAULT_FAT_RECORDS);
+  const [isCustomData, setIsCustomData] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [clusterFilter, setClusterFilter] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [displayLimit, setDisplayLimit] = useState<number>(100);
   const [copiedFat, setCopiedFat] = useState<string | null>(null);
-  const [uploadNotice, setUploadNotice] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+  const [uploadNotice, setUploadNotice] = useState<{ type: 'error' | 'success'; text: string } | null>(
+    null
+  );
+
+  // Import modal state
+  const [isImportModalOpen, setIsImportModalOpen] = useState<boolean>(false);
+  const [importMode, setImportMode] = useState<ImportMode>('append');
+  const [isImporting, setIsImporting] = useState<boolean>(false);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const tableScrollRef = useRef<HTMLDivElement | null>(null);
 
-  // Pre-index lowercase & compact strings once for instant (<3ms) search across all 58k+ FATs
+  // Load persisted custom/appended FAT dataset from IndexedDB on mount
+  useEffect(() => {
+    let cancelled = false;
+    loadCustomFatRecords().then((saved) => {
+      if (!cancelled && saved && saved.length > 0) {
+        setRecords(saved);
+        setIsCustomData(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Only list FATs that have Oxylite available, pre-indexed for instant (<3ms) search
   const indexedRecords = useMemo<IndexedFatRecord[]>(() => {
-    return records.map((r) => ({
-      ...r,
-      fatLower: r.fat.toLowerCase(),
-      fatCompact: r.fat.toLowerCase().replace(/[-\s]/g, ''),
-      clusterLower: r.cluster.toLowerCase(),
-    }));
-  }, [records]);
-
-  const clusterList = useMemo(() => {
-    const set = new Set<string>();
-    for (const r of records) {
-      if (r.cluster) set.add(r.cluster);
+    const result: IndexedFatRecord[] = [];
+    for (let i = 0; i < records.length; i++) {
+      const r = records[i];
+      if (!r.has1 && !r.has2) continue;
+      result.push({
+        ...r,
+        fatLower: r.fat.toLowerCase(),
+        fatCompact: r.fat.toLowerCase().replace(/[-\s]/g, ''),
+      });
     }
-    return Array.from(set).sort();
+    return result;
   }, [records]);
 
-  // Searches ALL 58,050+ records immediately on the very first character, prioritized by Exact -> Prefix -> Contains -> Cluster
+  // Searches ALL 58,050+ records immediately on the very first character, prioritized by Exact -> Prefix -> Contains
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const qCompact = q.replace(/[-\s]/g, '');
     const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
 
     if (!q) {
-      return indexedRecords.filter((r) => {
-        if (clusterFilter !== 'all' && r.cluster !== clusterFilter) return false;
-        if (statusFilter === 'oxylite1' && !r.has1) return false;
-        if (statusFilter === 'oxylite2' && !r.has2) return false;
-        return true;
-      });
+      return indexedRecords;
     }
 
     const exactMatches: IndexedFatRecord[] = [];
     const prefixMatches: IndexedFatRecord[] = [];
     const substringMatches: IndexedFatRecord[] = [];
-    const clusterMatches: IndexedFatRecord[] = [];
 
     for (let i = 0; i < indexedRecords.length; i++) {
       const r = indexedRecords[i];
-      if (clusterFilter !== 'all' && r.cluster !== clusterFilter) continue;
-      if (statusFilter === 'oxylite1' && !r.has1) continue;
-      if (statusFilter === 'oxylite2' && !r.has2) continue;
 
       if (r.fatLower === q || (qCompact.length > 0 && r.fatCompact === qCompact)) {
         exactMatches.push(r);
@@ -166,34 +456,20 @@ export const FatOxyliteView: React.FC<FatOxyliteViewProps> = ({
       } else if (
         r.fatLower.includes(q) ||
         (qCompact.length > 0 && r.fatCompact.includes(qCompact)) ||
-        (tokens.length > 1 && tokens.every((t) => r.fatLower.includes(t) || r.clusterLower.includes(t)))
+        (tokens.length > 1 && tokens.every((t) => r.fatLower.includes(t)))
       ) {
         substringMatches.push(r);
-      } else if (r.clusterLower.includes(q)) {
-        clusterMatches.push(r);
       }
     }
 
-    return [...exactMatches, ...prefixMatches, ...substringMatches, ...clusterMatches];
-  }, [indexedRecords, searchQuery, clusterFilter, statusFilter]);
+    return [...exactMatches, ...prefixMatches, ...substringMatches];
+  }, [indexedRecords, searchQuery]);
 
   const displayedRecords = useMemo(() => {
     return filteredRecords.slice(0, displayLimit);
   }, [filteredRecords, displayLimit]);
 
-  const stats = useMemo(() => {
-    let count1 = 0;
-    let count2 = 0;
-    for (const r of records) {
-      if (r.has1) count1++;
-      if (r.has2) count2++;
-    }
-    return {
-      total: records.length,
-      oxylite1: count1,
-      oxylite2: count2,
-    };
-  }, [records]);
+  const totalAvailable = indexedRecords.length;
 
   const handleSearchChange = (value: string) => {
     setSearchQuery(value);
@@ -211,30 +487,123 @@ export const FatOxyliteView: React.FC<FatOxyliteViewProps> = ({
     }, 1500);
   };
 
-  const handleCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
 
+    setIsImporting(true);
     try {
-      const text = await file.text();
-      const parsed = parseFatCsv(text);
+      const parsed = await parseFatSpreadsheet(file);
+
       if (parsed.error) {
         setUploadNotice({ type: 'error', text: parsed.error });
+        setIsImportModalOpen(false);
         return;
       }
-      setRecords(parsed.records);
-      setClusterFilter('all');
-      setStatusFilter('all');
-      setSearchQuery('');
-      setDisplayLimit(100);
-      setUploadNotice({
-        type: 'success',
-        text: `Berhasil memuat ${parsed.records.length.toLocaleString()} kode FAT Oxylite dari ${file.name}.`,
-      });
+
+      if (importMode === 'replace') {
+        await saveCustomFatRecords(parsed.records);
+        setRecords(parsed.records);
+        setIsCustomData(true);
+        setSearchQuery('');
+        setDisplayLimit(100);
+        if (tableScrollRef.current) {
+          tableScrollRef.current.scrollTop = 0;
+        }
+        setUploadNotice({
+          type: 'success',
+          text: `Berhasil mengganti semua data dengan ${parsed.records.length.toLocaleString()} kode FAT dari ${file.name}.`,
+        });
+      } else {
+        // Mode Tambah FAT: gabung berdasarkan Kode FAT
+        const nextRecords = [...records];
+        const existingIndexByKey = new Map<string, number>();
+        for (let i = 0; i < nextRecords.length; i++) {
+          existingIndexByKey.set(nextRecords[i].fat.trim().toUpperCase(), i);
+        }
+
+        const newlyAdded: FatRecord[] = [];
+        let updatedCount = 0;
+        let duplicateCount = 0;
+
+        for (const incoming of parsed.records) {
+          const key = incoming.fat.trim().toUpperCase();
+          const existingIdx = existingIndexByKey.get(key);
+          if (existingIdx !== undefined && existingIdx >= 0) {
+            const existing = nextRecords[existingIdx];
+            const wasAvailable = existing.has1 || existing.has2;
+            const mergedCluster = existing.cluster || incoming.cluster;
+            if (!wasAvailable || mergedCluster !== existing.cluster) {
+              nextRecords[existingIdx] = {
+                ...existing,
+                cluster: mergedCluster,
+                has1: true,
+              };
+              if (!wasAvailable) {
+                updatedCount++;
+              } else {
+                duplicateCount++;
+              }
+            } else {
+              duplicateCount++;
+            }
+          } else if (existingIdx === undefined) {
+            newlyAdded.push(incoming);
+            existingIndexByKey.set(key, -1);
+          }
+        }
+
+        const merged = newlyAdded.length > 0 ? [...newlyAdded, ...nextRecords] : nextRecords;
+        await saveCustomFatRecords(merged);
+        setRecords(merged);
+        setIsCustomData(true);
+        setSearchQuery('');
+        setDisplayLimit(100);
+        if (tableScrollRef.current) {
+          tableScrollRef.current.scrollTop = 0;
+        }
+
+        const parts: string[] = [];
+        if (newlyAdded.length > 0) {
+          parts.push(`${newlyAdded.length.toLocaleString()} kode FAT baru ditambahkan`);
+        }
+        if (updatedCount > 0) {
+          parts.push(`${updatedCount.toLocaleString()} FAT diperbarui menjadi Tersedia`);
+        }
+        if (newlyAdded.length === 0 && updatedCount === 0 && duplicateCount > 0) {
+          parts.push(`Semua ${duplicateCount.toLocaleString()} kode FAT sudah ada di daftar`);
+        }
+        const activeCount = merged.filter((r) => r.has1 || r.has2).length;
+        setUploadNotice({
+          type: 'success',
+          text: `${parts.join(', ')} dari ${file.name}. Total: ${activeCount.toLocaleString()} FAT.`,
+        });
+      }
+
+      setIsImportModalOpen(false);
     } catch {
-      setUploadNotice({ type: 'error', text: 'Gagal membaca file CSV.' });
+      setUploadNotice({
+        type: 'error',
+        text: 'Gagal membaca file Excel / CSV. Pastikan format file valid (.xlsx, .xls, atau .csv).',
+      });
+      setIsImportModalOpen(false);
+    } finally {
+      setIsImporting(false);
     }
+  };
+
+  const handleResetDefaultData = async () => {
+    await clearCustomFatRecords();
+    setRecords(DEFAULT_FAT_RECORDS);
+    setIsCustomData(false);
+    setSearchQuery('');
+    setDisplayLimit(100);
+    setIsImportModalOpen(false);
+    setUploadNotice({
+      type: 'success',
+      text: `Data FAT dikembalikan ke data awal (${DEFAULT_FAT_RECORDS.length.toLocaleString()} FAT).`,
+    });
   };
 
   return (
@@ -264,31 +633,31 @@ export const FatOxyliteView: React.FC<FatOxyliteViewProps> = ({
               <span>Tabel FAT Oxylite</span>
             </h1>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate hidden sm:block">
-              Daftar kode FAT yang tersedia Oxylite 1 / Oxylite 2
+              Daftar kode FAT yang tersedia layanan Oxylite
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <span className="hidden md:inline px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
-            Total: {stats.total.toLocaleString()} FAT
+            Total: {totalAvailable.toLocaleString()} FAT
           </span>
 
           <input
             ref={fileInputRef}
             type="file"
-            accept=".csv,text/csv"
-            onChange={handleCsvUpload}
+            accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+            onChange={handleFileUpload}
             className="hidden"
           />
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => setIsImportModalOpen(true)}
             className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-cyan-50 dark:bg-cyan-500/15 hover:bg-cyan-100 dark:hover:bg-cyan-500/25 border border-cyan-200 dark:border-cyan-500/30 text-cyan-700 dark:text-cyan-300 flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer"
-            title="Import ulang CSV FAT Oxylite"
+            title="Tambah atau Import Excel / CSV FAT Oxylite"
           >
             <Upload className="w-3.5 h-3.5 shrink-0" />
-            <span className="hidden xs:inline">Import CSV</span>
+            <span className="hidden xs:inline">Import FAT</span>
           </button>
 
           <button
@@ -338,99 +707,46 @@ export const FatOxyliteView: React.FC<FatOxyliteViewProps> = ({
         </div>
       )}
 
-      {/* SEARCH & FILTERS BAR */}
-      <div className="shrink-0 px-3 sm:px-4 py-2.5 sm:py-3 bg-white/80 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 space-y-2.5">
+      {/* SEARCH & SUMMARY BAR */}
+      <div className="shrink-0 px-3 sm:px-4 py-2.5 sm:py-3 bg-white/80 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          {/* Status filters */}
-          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-0.5 sm:pb-0">
-            {(
-              [
-                { key: 'all', label: 'Semua Oxylite', count: stats.total },
-                { key: 'oxylite1', label: 'Oxylite 1', count: stats.oxylite1 },
-                { key: 'oxylite2', label: 'Oxylite 2', count: stats.oxylite2 },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => {
-                  setStatusFilter(tab.key);
-                  setDisplayLimit(100);
-                }}
-                className={`px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold border transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-                  statusFilter === tab.key
-                    ? 'bg-cyan-600 text-white border-cyan-600 shadow-xs'
-                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
-                }`}
-              >
-                {tab.label} ({tab.count.toLocaleString()})
-              </button>
-            ))}
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-600 text-white text-[11px] sm:text-xs font-bold shadow-xs whitespace-nowrap">
+              <Check className="w-3.5 h-3.5 shrink-0" />
+              <span>FAT Tersedia ({totalAvailable.toLocaleString()})</span>
+            </span>
           </div>
 
-          {/* Search input */}
-          <div className="relative sm:w-80 shrink-0">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder="Ketik kode FAT / cluster (langsung cari)..."
-              autoComplete="off"
-              spellCheck={false}
-              className="w-full pl-9 pr-8 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/40"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => handleSearchChange('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                aria-label="Hapus pencarian"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        </div>
+          {/* Search input + match count */}
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="relative flex-1 sm:flex-none sm:w-80">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => handleSearchChange(e.target.value)}
+                placeholder="Ketik kode FAT (langsung cari)..."
+                autoComplete="off"
+                spellCheck={false}
+                className="w-full pl-9 pr-8 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/40"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => handleSearchChange('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                  aria-label="Hapus pencarian"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
 
-        {/* Cluster dropdown filter */}
-        <div className="flex flex-wrap items-center gap-2 pt-0.5">
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 shrink-0">
-            Cluster:
-          </span>
-          <select
-            value={clusterFilter}
-            onChange={(e) => {
-              setClusterFilter(e.target.value);
-              setDisplayLimit(100);
-            }}
-            className="max-w-[200px] sm:max-w-xs px-2.5 py-1 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/40 cursor-pointer"
-          >
-            <option value="all">Semua Cluster ({clusterList.length})</option>
-            {clusterList.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-
-          {clusterFilter !== 'all' && (
-            <button
-              type="button"
-              onClick={() => {
-                setClusterFilter('all');
-                setDisplayLimit(100);
-              }}
-              className="text-[11px] font-semibold text-cyan-600 dark:text-cyan-400 hover:underline cursor-pointer"
-            >
-              Reset
-            </button>
-          )}
-
-          <div className="ml-auto text-[11px] font-medium text-slate-500 dark:text-slate-400 shrink-0 tabular-nums">
-            {searchQuery.trim()
-              ? `Ditemukan ${filteredRecords.length.toLocaleString()} FAT cocok (tampil ${displayedRecords.length.toLocaleString()})`
-              : `${displayedRecords.length.toLocaleString()} / ${filteredRecords.length.toLocaleString()} FAT`}
+            <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400 shrink-0 tabular-nums hidden md:block">
+              {searchQuery.trim()
+                ? `${filteredRecords.length.toLocaleString()} cocok (${displayedRecords.length.toLocaleString()} tampil)`
+                : `${displayedRecords.length.toLocaleString()} / ${filteredRecords.length.toLocaleString()} FAT`}
+            </div>
           </div>
         </div>
       </div>
@@ -441,34 +757,18 @@ export const FatOxyliteView: React.FC<FatOxyliteViewProps> = ({
           <div className="h-full flex flex-col items-center justify-center gap-3 text-slate-400 text-xs py-16 text-center px-4">
             <Database className="w-10 h-10 opacity-40 text-cyan-500" />
             <p className="font-semibold text-slate-600 dark:text-slate-300">
-              Tidak ada FAT Oxylite yang cocok dengan &ldquo;{searchQuery.trim()}&rdquo;
-              {clusterFilter !== 'all' || statusFilter !== 'all' ? ' pada filter aktif' : ''}.
+              Tidak ada FAT Oxylite yang cocok dengan &ldquo;{searchQuery.trim()}&rdquo;.
             </p>
-            {(clusterFilter !== 'all' || statusFilter !== 'all') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setClusterFilter('all');
-                  setStatusFilter('all');
-                  setDisplayLimit(100);
-                }}
-                className="px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-xs cursor-pointer transition-colors"
-              >
-                Cari di Semua Cluster &amp; Oxylite
-              </button>
-            )}
           </div>
         ) : (
-          <div className="w-full max-w-6xl mx-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+          <div className="w-full max-w-4xl mx-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-slate-100 dark:bg-slate-950/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">
-                    <th className="py-3 px-3 sm:px-4 w-12 sm:w-16 text-center">No</th>
+                    <th className="py-3 px-3 sm:px-4 w-14 sm:w-20 text-center">No</th>
                     <th className="py-3 px-3 sm:px-4">Kode FAT</th>
-                    <th className="py-3 px-3 sm:px-4">Cluster</th>
-                    <th className="py-3 px-3 sm:px-4 text-center w-28 sm:w-36">Oxylite 1</th>
-                    <th className="py-3 px-3 sm:px-4 text-center w-28 sm:w-36">Oxylite 2</th>
+                    <th className="py-3 px-3 sm:px-4 text-center w-32 sm:w-44">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs font-medium">
@@ -500,34 +800,11 @@ export const FatOxyliteView: React.FC<FatOxyliteViewProps> = ({
                           </button>
                         </div>
                       </td>
-                      <td className="py-2.5 sm:py-3 px-3 sm:px-4 text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                        {r.cluster || '-'}
-                      </td>
                       <td className="py-2.5 sm:py-3 px-3 sm:px-4 text-center whitespace-nowrap">
-                        {r.has1 ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-[11px]">
-                            <Check className="w-3 h-3 shrink-0" />
-                            <span>Ada</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 text-[11px]">
-                            <X className="w-3 h-3 shrink-0" />
-                            <span>Tidak</span>
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2.5 sm:py-3 px-3 sm:px-4 text-center whitespace-nowrap">
-                        {r.has2 ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-cyan-700 dark:text-cyan-300 font-bold text-[11px]">
-                            <Check className="w-3 h-3 shrink-0" />
-                            <span>Ada</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-400 dark:text-slate-500 text-[11px]">
-                            <X className="w-3 h-3 shrink-0" />
-                            <span>Tidak</span>
-                          </span>
-                        )}
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-[11px]">
+                          <Check className="w-3 h-3 shrink-0" />
+                          <span>Tersedia</span>
+                        </span>
                       </td>
                     </tr>
                   ))}
@@ -549,6 +826,131 @@ export const FatOxyliteView: React.FC<FatOxyliteViewProps> = ({
           </div>
         )}
       </div>
+
+      {/* IMPORT EXCEL / CSV MODAL */}
+      {isImportModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs"
+          onClick={() => !isImporting && setIsImportModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-4 py-3.5 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <FileSpreadsheet className="w-4 h-4 text-cyan-500 shrink-0" />
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Import Data FAT (Excel / CSV)
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => !isImporting && setIsImportModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                aria-label="Tutup"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-4">
+              {/* Mode selection */}
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Pilih Mode Import:
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => setImportMode('append')}
+                  className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 ${
+                    importMode === 'append'
+                      ? 'bg-cyan-50 dark:bg-cyan-500/10 border-cyan-500 ring-1 ring-cyan-500/30'
+                      : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                  }`}
+                >
+                  <PlusCircle
+                    className={`w-4 h-4 mt-0.5 shrink-0 ${
+                      importMode === 'append' ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-400'
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white">
+                      Tambah FAT (Gabung Data)
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                      Menambahkan kode FAT baru dari Excel/CSV tanpa menghapus data yang sudah ada. Penggabungan otomatis berdasarkan Kode FAT.
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setImportMode('replace')}
+                  className={`w-full text-left p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 ${
+                    importMode === 'replace'
+                      ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-500 ring-1 ring-amber-500/30'
+                      : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                  }`}
+                >
+                  <RefreshCw
+                    className={`w-4 h-4 mt-0.5 shrink-0 ${
+                      importMode === 'replace' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400'
+                    }`}
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white">
+                      Import Ganti Semua
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                      Mengganti seluruh daftar FAT saat ini dengan data baru dari file Excel/CSV yang dipilih.
+                    </div>
+                  </div>
+                </button>
+              </div>
+
+              {/* Info */}
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80">
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Kode FAT yang terbaca dari file Excel / CSV otomatis masuk ke daftar dengan status <span className="font-bold text-emerald-600 dark:text-emerald-400">Tersedia</span>.
+                </p>
+              </div>
+
+              {/* Action buttons */}
+              <div className="flex flex-col gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={isImporting}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="w-full py-2.5 px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-60 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
+                >
+                  <Upload className="w-4 h-4" />
+                  <span>
+                    {isImporting
+                      ? 'Memproses File...'
+                      : importMode === 'append'
+                        ? 'Pilih File Excel / CSV untuk Tambah FAT'
+                        : 'Pilih File Excel / CSV untuk Ganti Semua'}
+                  </span>
+                </button>
+
+                {isCustomData && (
+                  <button
+                    type="button"
+                    disabled={isImporting}
+                    onClick={handleResetDefaultData}
+                    className="w-full py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset ke Data Awal ({DEFAULT_FAT_RECORDS.length.toLocaleString()} FAT)</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

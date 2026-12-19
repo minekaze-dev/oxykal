@@ -35,9 +35,11 @@ function AppRoutes() {
 
   return (
     <Routes>
-      <Route path="/registrasi-baru-oxygen" element={<CustomerRegistrationPage />} />
-      <Route path="/register" element={<Navigate to="/registrasi-baru-oxygen" replace />} />
-      <Route path="/register/:token" element={<Navigate to="/registrasi-baru-oxygen" replace />} />
+      <Route path="/registrasi" element={<CustomerRegistrationPage />} />
+      <Route path="/registrasi-baru" element={<Navigate to="/registrasi" replace />} />
+      <Route path="/registrasi-baru-oxygen" element={<Navigate to="/registrasi" replace />} />
+      <Route path="/register" element={<Navigate to="/registrasi" replace />} />
+      <Route path="/register/:token" element={<Navigate to="/registrasi" replace />} />
       <Route
         path="/cockpit/*"
         element={

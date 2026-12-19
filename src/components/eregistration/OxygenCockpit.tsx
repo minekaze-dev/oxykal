@@ -379,11 +379,11 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
     XLSX.writeFile(wb, `Oxygen_Customer_Terdaftar_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
-  // Universal E-Form URL (/registrasi-baru-oxygen)
+  // Universal E-Form URL (/registrasi)
   const universalRegisterUrl =
     typeof window !== 'undefined'
-      ? `${window.location.origin}/registrasi-baru-oxygen`
-      : '/registrasi-baru-oxygen';
+      ? `${window.location.origin}/registrasi`
+      : '/registrasi';
 
   const handleCopyUniversalUrl = () => {
     navigator.clipboard.writeText(universalRegisterUrl);
@@ -913,7 +913,7 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
 
               <button
                 type="button"
-                onClick={() => navigate('/registrasi-baru-oxygen')}
+                onClick={() => navigate('/registrasi')}
                 className="min-h-[38px] px-4 py-2 rounded-lg bg-[#F36B21] hover:bg-[#dc5b16] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
@@ -966,7 +966,7 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => navigate('/registrasi-baru-oxygen')}
+                    onClick={() => navigate('/registrasi')}
                     className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-[#269B63] hover:bg-[#1f8353] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />

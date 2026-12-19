@@ -21,7 +21,6 @@ import {
   Wifi,
   X,
 } from 'lucide-react';
-import { OxygenLogo } from '../OxygenLogo';
 import {
   PaymentMethod,
   RegistrationRecord,
@@ -413,7 +412,11 @@ export const CustomerRegistrationPage: React.FC = () => {
       <div className="min-h-dvh bg-[#F7F8FA] text-[#202124] font-ereg py-6 px-4">
         <div className="w-full max-w-[650px] mx-auto bg-white border border-[#E8E8E8] rounded-xl p-6 sm:p-8 space-y-6 shadow-xs">
           <div className="flex items-center justify-between border-b border-[#E8E8E8] pb-4">
-            <OxygenLogo subtitle="E-REGISTRATION" />
+            <img
+              src="/assets/oxygen-logo.png"
+              alt="Oxygen.id Net for life"
+              className="h-9 sm:h-10 w-auto object-contain shrink-0"
+            />
             <span className="text-xs font-mono font-bold text-[#202124] tabular-nums">
               {submittedRecord.registrationNumber}
             </span>
@@ -500,7 +503,11 @@ export const CustomerRegistrationPage: React.FC = () => {
       {/* Compact Sticky Header */}
       <header className="bg-white border-b border-[#E8E8E8] sticky top-0 z-30">
         <div className="max-w-[650px] mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
-          <OxygenLogo compact subtitle="E-REGISTRATION" />
+          <img
+            src="/assets/oxygen-logo.png"
+            alt="Oxygen.id Net for life"
+            className="h-9 sm:h-10 w-auto object-contain shrink-0"
+          />
           <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#269B63] bg-emerald-50 border border-emerald-200/70 px-2.5 py-1 rounded-md whitespace-nowrap">
             <Lock className="w-3 h-3" />
             <span>Formulir Resmi</span>
@@ -570,13 +577,13 @@ export const CustomerRegistrationPage: React.FC = () => {
             <div className="p-3.5 rounded-lg bg-white border border-orange-200 flex items-start gap-2.5">
               <span className="font-bold text-[#F36B21] shrink-0 tabular-nums">1.</span>
               <p>
-                MINIMAL BERLANGGANAN 1 TAHUN. DIKENAKAN DENDA Rp500.000 JIKA BERHENTI BERLANGGANAN SEBELUM 1 TAHUN TANPA MELAPORKAN TERLEBIH DAHULU KEPADA CS UNTUK PROSES PEMUTUSAN.
+                MINIMAL BERLANGGANAN 1 TAHUN ATAU DIKENAKAN DENDA Rp500.000 JIKA BERHENTI BERLANGGANAN SEBELUM 1 TAHUN TANPA MELAPORKAN TERLEBIH DAHULU KEPADA CS OXYGEN.
               </p>
             </div>
             <div className="p-3.5 rounded-lg bg-white border border-emerald-200 flex items-start gap-2.5">
               <span className="font-bold text-[#269B63] shrink-0 tabular-nums">2.</span>
               <p>
-                JIKA PADA HARI PEMASANGAN TERJADI KENDALA SEHINGGA INTERNET TIDAK DAPAT TERPASANG ATAU PELANGGAN MEMINTA PEMBATALAN (CANCEL), MAKA DANA YANG TELAH DIBAYARKAN AKAN DI-REFUND 100% TANPA POTONGAN, MAKSIMAL 14 HARI KERJA.
+                JIKA PADA HARI PEMASANGAN TERJADI KENDALA SEHINGGA INTERNET TIDAK DAPAT TERPASANG ATAU MEMINTA PEMBATALAN (CANCEL), MAKA DANA YANG TELAH DIBAYARKAN AKAN DI-REFUND 100% TANPA POTONGAN, MAKSIMAL 14 HARI KERJA.
               </p>
             </div>
           </div>

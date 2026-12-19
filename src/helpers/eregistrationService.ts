@@ -963,28 +963,41 @@ export async function submitCustomerRegistration(
     created_at: nowIso,
   };
 
-  let { data: insertedReg, error: regInsertErr } = await supabase
-    .from('registrations')
-    .insert(baseRegistrationInsert)
-    .select('*')
-    .single();
+  const attemptPayload: Record<string, unknown> = { ...baseRegistrationInsert };
+  let insertedReg: Record<string, any> | null = null;
+  let regInsertErr: { message: string } | null = null;
 
-  // If package_id column still has a NOT NULL constraint, retry with first available catalog ID
-  if (
-    regInsertErr &&
-    regInsertErr.message.toLowerCase().includes('package_id')
-  ) {
-    const { packages: catalogPackages } = await fetchPackages();
-    const fallbackPkgId = catalogPackages[0]?.id || null;
-    if (fallbackPkgId) {
-      const retryRes = await supabase
-        .from('registrations')
-        .insert({ ...baseRegistrationInsert, package_id: fallbackPkgId })
-        .select('*')
-        .single();
-      insertedReg = retryRes.data;
-      regInsertErr = retryRes.error;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const res = await supabase
+      .from('registrations')
+      .insert(attemptPayload)
+      .select('*')
+      .single();
+    insertedReg = res.data;
+    regInsertErr = res.error;
+    if (!regInsertErr && insertedReg) break;
+
+    const msg = (regInsertErr?.message || '').toLowerCase();
+    let patched = false;
+
+    if (msg.includes('package_category') && attemptPayload.package_category !== 'Stream') {
+      attemptPayload.package_category = 'Stream';
+      patched = true;
     }
+    if (msg.includes('package_region') && attemptPayload.package_region !== 'Jawa') {
+      attemptPayload.package_region = 'Jawa';
+      patched = true;
+    }
+    if (msg.includes('package_id') && !attemptPayload.package_id) {
+      const { packages: catalogPackages } = await fetchPackages();
+      const fallbackPkgId = catalogPackages[0]?.id || null;
+      if (fallbackPkgId) {
+        attemptPayload.package_id = fallbackPkgId;
+        patched = true;
+      }
+    }
+
+    if (!patched) break;
   }
 
   if (regInsertErr || !insertedReg) {

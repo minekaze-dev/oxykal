@@ -414,13 +414,13 @@ export const CustomerRegistrationPage: React.FC = () => {
   // ---------- SUCCESS VIEW ----------
   if (submittedRecord) {
     return (
-      <div className="min-h-dvh bg-[#F7F8FA] text-[#202124] font-ereg py-6 px-4 lg:flex lg:items-center lg:justify-center">
-        <div className="w-full max-w-[650px] mx-auto bg-white border border-[#E8E8E8] rounded-xl p-6 sm:p-8 space-y-6 shadow-xs">
-          <div className="flex items-center justify-between border-b border-[#E8E8E8] pb-4">
+      <div className="min-h-dvh overflow-x-hidden bg-[#F7F8FA] text-[#202124] font-ereg py-6 px-4 lg:flex lg:items-center lg:justify-center">
+        <div className="w-full max-w-[650px] mx-auto bg-white border border-[#E8E8E8] rounded-xl p-5 sm:p-8 space-y-6 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E8E8] pb-4">
             <img
               src="/assets/oxygen-logo.png"
               alt="Oxygen.id Net for life"
-              className="h-10 sm:h-11 lg:h-12 w-auto object-contain shrink-0"
+              className="h-9 min-[380px]:h-10 sm:h-11 lg:h-12 w-auto object-contain shrink-0"
             />
             <span className="text-xs font-mono font-bold text-[#202124] tabular-nums">
               {submittedRecord.registrationNumber}
@@ -506,17 +506,17 @@ export const CustomerRegistrationPage: React.FC = () => {
   // Mobile (< lg): Identical vertical single-column layout (max-w-[650px]).
   // Desktop (lg+): Full left-to-right 3-column single-viewport layout with zero page scroll.
   return (
-    <div className="min-h-dvh bg-[#F7F8FA] text-[#202124] font-ereg pb-12 lg:h-dvh lg:overflow-hidden lg:pb-0 lg:flex lg:flex-col">
+    <div className="min-h-dvh overflow-x-hidden bg-[#F7F8FA] text-[#202124] font-ereg pb-12 lg:pb-5 [@media(min-width:1280px)_and_(min-height:690px)]:h-dvh [@media(min-width:1280px)_and_(min-height:690px)]:overflow-hidden [@media(min-width:1280px)_and_(min-height:690px)]:pb-0 lg:flex lg:flex-col">
       {/* Sticky Header */}
       <header className="bg-white border-b border-[#E8E8E8] sticky top-0 z-30 lg:shrink-0">
-        <div className="max-w-[650px] lg:max-w-none mx-auto px-4 lg:px-6 py-2.5 lg:py-3 flex items-center justify-between gap-4">
+        <div className="max-w-[650px] lg:max-w-none mx-auto px-3 min-[380px]:px-4 lg:px-6 py-2.5 lg:py-3 flex items-center justify-between gap-2 min-[380px]:gap-4">
           <img
             src="/assets/oxygen-logo.png"
             alt="Oxygen.id Net for life"
-            className="h-10 sm:h-11 lg:h-12 w-auto object-contain shrink-0"
+            className="h-8 min-[380px]:h-10 sm:h-11 lg:h-12 w-auto object-contain shrink-0"
           />
 
-          <div className="flex items-center gap-4 shrink-0">
+          <div className="flex items-center gap-3 lg:gap-4 shrink-0">
             <div className="hidden lg:flex items-center gap-2 text-[13px] text-slate-600 font-medium">
               <span>E-Form Registrasi Berlangganan</span>
               <span aria-hidden="true" className="text-slate-300">·</span>
@@ -529,7 +529,7 @@ export const CustomerRegistrationPage: React.FC = () => {
               </span>
             </div>
 
-            <div className="inline-flex items-center gap-1.5 text-[11px] lg:text-xs font-medium text-[#269B63] bg-emerald-50 border border-emerald-200/70 px-2.5 lg:px-3 py-1 lg:py-1.5 rounded-md whitespace-nowrap">
+            <div className="inline-flex items-center gap-1.5 text-[11px] lg:text-xs font-medium text-[#269B63] bg-emerald-50 border border-emerald-200/70 px-2 min-[380px]:px-2.5 lg:px-3 py-1 lg:py-1.5 rounded-md whitespace-nowrap">
               <Lock className="w-3 h-3 lg:w-3.5 lg:h-3.5" />
               <span>Formulir Resmi</span>
             </div>
@@ -539,10 +539,10 @@ export const CustomerRegistrationPage: React.FC = () => {
 
       <main
         ref={formTopRef}
-        className="max-w-[650px] mx-auto px-4 pt-5 space-y-4 lg:max-w-none lg:w-full lg:flex-1 lg:min-h-0 lg:px-5 lg:py-3.5 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-4 lg:items-stretch"
+        className="max-w-[650px] mx-auto px-3 min-[380px]:px-4 pt-5 space-y-4 lg:max-w-none lg:w-full lg:flex-1 lg:min-h-0 lg:px-5 lg:py-3.5 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-4 lg:items-stretch"
       >
         {/* LEFT COLUMN (Desktop: Petunjuk, Alur Pendaftaran & Syarat Ketentuan | Mobile: Stacked top cards) */}
-        <div className="space-y-4 lg:col-span-3 lg:flex lg:flex-col lg:gap-3 lg:space-y-0 lg:min-h-0 lg:overflow-y-auto">
+        <div className="min-w-0 space-y-4 lg:col-span-3 lg:flex lg:flex-col lg:gap-3 lg:space-y-0 lg:min-h-0 xl:overflow-y-auto">
           {/* 1. PERNYATAAN DAN ALUR PENDAFTARAN (Mobile: collapsed by default | Desktop: always visible) */}
           <section className="bg-white border border-[#E8E8E8] rounded-xl overflow-hidden shadow-2xs lg:shrink-0">
             {/* Mobile collapsible trigger */}
@@ -680,10 +680,10 @@ export const CustomerRegistrationPage: React.FC = () => {
         <form
           onSubmit={handleOpenConfirmModal}
           noValidate
-          className="space-y-4 lg:col-span-9 lg:space-y-0 lg:grid lg:grid-cols-9 lg:gap-4 lg:min-h-0 lg:h-full lg:items-stretch"
+          className="min-w-0 space-y-4 lg:col-span-9 lg:space-y-0 lg:grid lg:grid-cols-9 lg:gap-4 lg:min-h-0 lg:h-full lg:items-stretch"
         >
           {/* MIDDLE COLUMN: DATA CALON PELANGGAN (Items 1–10) */}
-          <div className="bg-white border border-[#E8E8E8] rounded-xl p-5 sm:p-6 space-y-5 lg:col-span-5 lg:p-4 lg:space-y-2.5 lg:min-h-0 lg:overflow-y-auto lg:flex lg:flex-col lg:justify-between">
+          <div className="min-w-0 bg-white border border-[#E8E8E8] rounded-xl p-4 sm:p-6 space-y-5 lg:col-span-5 lg:p-4 lg:space-y-2.5 lg:min-h-0 xl:overflow-y-auto lg:flex lg:flex-col lg:justify-between">
             <div className="space-y-5 lg:space-y-2.5">
               <div className="border-b border-[#E8E8E8] pb-3.5 lg:pb-2 flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -810,7 +810,7 @@ export const CustomerRegistrationPage: React.FC = () => {
 
               {/* 3 & 4. Tempat Lahir + Tanggal Lahir */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 lg:gap-2.5">
-                <div className="space-y-1">
+                <div className="space-y-1 min-w-0">
                   <label
                     htmlFor="eform-birthplace"
                     className="block text-xs font-semibold text-slate-700"
@@ -824,7 +824,7 @@ export const CustomerRegistrationPage: React.FC = () => {
                     onBlur={() => markTouched('birthPlace')}
                     onChange={(e) => setBirthPlace(e.target.value)}
                     placeholder="Contoh: Jakarta"
-                    className={`w-full min-h-[44px] lg:min-h-[36px] px-3.5 lg:px-3 py-2 lg:py-1.5 rounded-lg border bg-white text-sm lg:text-xs focus:outline-none focus:border-[#F36B21] ${
+                    className={`w-full min-w-0 min-h-[44px] lg:min-h-[36px] px-3.5 lg:px-3 py-2 lg:py-1.5 rounded-lg border bg-white text-sm lg:text-xs focus:outline-none focus:border-[#F36B21] ${
                       getFieldError('birthPlace') ? 'border-rose-400' : 'border-[#E8E8E8]'
                     }`}
                   />
@@ -833,7 +833,7 @@ export const CustomerRegistrationPage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="space-y-1">
+                <div className="space-y-1 min-w-0">
                   <label
                     htmlFor="eform-birthdate"
                     className="block text-xs font-semibold text-slate-700"
@@ -846,7 +846,7 @@ export const CustomerRegistrationPage: React.FC = () => {
                     value={birthDate}
                     onBlur={() => markTouched('birthDate')}
                     onChange={(e) => setBirthDate(e.target.value)}
-                    className={`w-full min-h-[44px] lg:min-h-[36px] px-3.5 lg:px-3 py-2 lg:py-1.5 rounded-lg border bg-white text-sm lg:text-xs focus:outline-none focus:border-[#F36B21] ${
+                    className={`w-full min-w-0 min-h-[44px] lg:min-h-[36px] px-3.5 lg:px-3 py-2 lg:py-1.5 rounded-lg border bg-white text-sm lg:text-xs focus:outline-none focus:border-[#F36B21] ${
                       getFieldError('birthDate') ? 'border-rose-400' : 'border-[#E8E8E8]'
                     }`}
                   />
@@ -917,19 +917,19 @@ export const CustomerRegistrationPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-2">
-                  <div className="space-y-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4 gap-3 lg:gap-2">
+                  <div className="space-y-1 min-w-0">
                     <label className="block text-xs lg:text-[11px] font-medium text-slate-700">Kecamatan</label>
                     <input
                       type="text"
                       value={kecamatan}
                       onChange={(e) => setKecamatan(e.target.value)}
                       placeholder="Nama Kecamatan"
-                      className="w-full min-h-[42px] lg:min-h-[34px] px-3 lg:px-2.5 py-2 lg:py-1 rounded-lg border border-[#E8E8E8] bg-white text-sm lg:text-xs focus:outline-none focus:border-[#F36B21]"
+                      className="w-full min-w-0 min-h-[42px] lg:min-h-[34px] px-3 lg:px-2.5 py-2 lg:py-1 rounded-lg border border-[#E8E8E8] bg-white text-sm lg:text-xs focus:outline-none focus:border-[#F36B21]"
                     />
                   </div>
 
-                  <div className="space-y-1">
+                  <div className="space-y-1 min-w-0">
                     <label className="block text-xs lg:text-[11px] font-medium text-slate-700">
                       Kota / Kabupaten
                     </label>
@@ -938,22 +938,22 @@ export const CustomerRegistrationPage: React.FC = () => {
                       value={city}
                       onChange={(e) => setCity(e.target.value)}
                       placeholder="Nama Kota / Kab"
-                      className="w-full min-h-[42px] lg:min-h-[34px] px-3 lg:px-2.5 py-2 lg:py-1 rounded-lg border border-[#E8E8E8] bg-white text-sm lg:text-xs focus:outline-none focus:border-[#F36B21]"
+                      className="w-full min-w-0 min-h-[42px] lg:min-h-[34px] px-3 lg:px-2.5 py-2 lg:py-1 rounded-lg border border-[#E8E8E8] bg-white text-sm lg:text-xs focus:outline-none focus:border-[#F36B21]"
                     />
                   </div>
 
-                  <div className="space-y-1">
+                  <div className="space-y-1 min-w-0">
                     <label className="block text-xs lg:text-[11px] font-medium text-slate-700">Provinsi</label>
                     <input
                       type="text"
                       value={province}
                       onChange={(e) => setProvince(e.target.value)}
                       placeholder="Nama Provinsi"
-                      className="w-full min-h-[42px] lg:min-h-[34px] px-3 lg:px-2.5 py-2 lg:py-1 rounded-lg border border-[#E8E8E8] bg-white text-sm lg:text-xs focus:outline-none focus:border-[#F36B21]"
+                      className="w-full min-w-0 min-h-[42px] lg:min-h-[34px] px-3 lg:px-2.5 py-2 lg:py-1 rounded-lg border border-[#E8E8E8] bg-white text-sm lg:text-xs focus:outline-none focus:border-[#F36B21]"
                     />
                   </div>
 
-                  <div className="space-y-1">
+                  <div className="space-y-1 min-w-0">
                     <label className="block text-xs lg:text-[11px] font-medium text-slate-700">Kode pos</label>
                     <input
                       type="text"
@@ -962,7 +962,7 @@ export const CustomerRegistrationPage: React.FC = () => {
                       value={postalCode}
                       onChange={(e) => setPostalCode(e.target.value.replace(/\D/g, ''))}
                       placeholder="12345"
-                      className="w-full min-h-[42px] lg:min-h-[34px] px-3 lg:px-2.5 py-2 lg:py-1 rounded-lg border border-[#E8E8E8] bg-white text-sm lg:text-xs tabular-nums focus:outline-none focus:border-[#F36B21]"
+                      className="w-full min-w-0 min-h-[42px] lg:min-h-[34px] px-3 lg:px-2.5 py-2 lg:py-1 rounded-lg border border-[#E8E8E8] bg-white text-sm lg:text-xs tabular-nums focus:outline-none focus:border-[#F36B21]"
                     />
                   </div>
                 </div>
@@ -1022,10 +1022,10 @@ export const CustomerRegistrationPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* 8, 9 & 10. Nomor HP 1, Nomor HP 2 (WAJIB AKTIF), & Email (Desktop 3 cols, Mobile stacked) */}
+              {/* 8, 9 & 10. Nomor HP 1, Nomor HP 2 (WAJIB AKTIF), & Email (Desktop 2/3 cols, Mobile stacked) */}
               <div className="space-y-2 lg:space-y-1.5">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 lg:gap-2.5">
-                  <div className="space-y-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5 lg:gap-2.5">
+                  <div className="space-y-1 min-w-0">
                     <label htmlFor="eform-hp1" className="block text-xs font-semibold text-slate-700">
                       8. Nomor HP 1 <span className="text-rose-500">*</span>
                     </label>
@@ -1037,7 +1037,7 @@ export const CustomerRegistrationPage: React.FC = () => {
                       onBlur={() => markTouched('phone1')}
                       onChange={(e) => setPhone1(e.target.value)}
                       placeholder="0812xxxxxxxx"
-                      className={`w-full min-h-[44px] lg:min-h-[36px] px-3.5 lg:px-3 py-2 lg:py-1.5 rounded-lg border bg-white text-sm lg:text-xs tabular-nums focus:outline-none focus:border-[#F36B21] ${
+                      className={`w-full min-w-0 min-h-[44px] lg:min-h-[36px] px-3.5 lg:px-3 py-2 lg:py-1.5 rounded-lg border bg-white text-sm lg:text-xs tabular-nums focus:outline-none focus:border-[#F36B21] ${
                         getFieldError('phone1') ? 'border-rose-400' : 'border-[#E8E8E8]'
                       }`}
                     />
@@ -1046,7 +1046,7 @@ export const CustomerRegistrationPage: React.FC = () => {
                     )}
                   </div>
 
-                  <div className="space-y-1">
+                  <div className="space-y-1 min-w-0">
                     <label htmlFor="eform-hp2" className="block text-xs font-semibold text-slate-700">
                       9. Nomor HP 2 (AKTIF) <span className="text-rose-500">*</span>
                     </label>
@@ -1058,7 +1058,7 @@ export const CustomerRegistrationPage: React.FC = () => {
                       onBlur={() => markTouched('phone2')}
                       onChange={(e) => setPhone2(e.target.value)}
                       placeholder="0813xxxxxxxx (WA)"
-                      className={`w-full min-h-[44px] lg:min-h-[36px] px-3.5 lg:px-3 py-2 lg:py-1.5 rounded-lg border bg-white text-sm lg:text-xs tabular-nums focus:outline-none focus:border-[#F36B21] ${
+                      className={`w-full min-w-0 min-h-[44px] lg:min-h-[36px] px-3.5 lg:px-3 py-2 lg:py-1.5 rounded-lg border bg-white text-sm lg:text-xs tabular-nums focus:outline-none focus:border-[#F36B21] ${
                         getFieldError('phone2') ? 'border-rose-400' : 'border-[#E8E8E8]'
                       }`}
                     />
@@ -1067,8 +1067,8 @@ export const CustomerRegistrationPage: React.FC = () => {
                     )}
                   </div>
 
-                  {/* Desktop-only Email in 3rd column */}
-                  <div className="hidden lg:block space-y-1">
+                  {/* Desktop-only Email */}
+                  <div className="hidden lg:block lg:col-span-2 xl:col-span-1 space-y-1 min-w-0">
                     <label htmlFor="eform-email-desktop" className="block text-xs font-semibold text-slate-700">
                       10. Email <span className="text-rose-500">*</span>
                     </label>
@@ -1079,7 +1079,7 @@ export const CustomerRegistrationPage: React.FC = () => {
                       onBlur={() => markTouched('email')}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="nama@email.com"
-                      className={`w-full min-h-[36px] px-3 py-1.5 rounded-lg border bg-white text-xs focus:outline-none focus:border-[#F36B21] ${
+                      className={`w-full min-w-0 min-h-[36px] px-3 py-1.5 rounded-lg border bg-white text-xs focus:outline-none focus:border-[#F36B21] ${
                         getFieldError('email') ? 'border-rose-400' : 'border-[#E8E8E8]'
                       }`}
                     />
@@ -1117,14 +1117,14 @@ export const CustomerRegistrationPage: React.FC = () => {
           </div>
 
           {/* RIGHT COLUMN: PAKET & RIWAYAT (11–12), UPLOAD DOKUMEN & LOKASI, PERSETUJUAN & KIRIM */}
-          <div className="space-y-4 lg:col-span-4 lg:flex lg:flex-col lg:gap-3 lg:space-y-0 lg:min-h-0 lg:overflow-y-auto">
+          <div className="min-w-0 space-y-4 lg:col-span-4 lg:flex lg:flex-col lg:gap-3 lg:space-y-0 lg:min-h-0 xl:overflow-y-auto">
             {/* 11 & 12. Paket Internet + Pernah Berlangganan */}
-            <div className="bg-white border border-[#E8E8E8] rounded-xl p-5 sm:p-6 lg:p-3.5 space-y-5 lg:space-y-2.5 lg:shrink-0">
+            <div className="bg-white border border-[#E8E8E8] rounded-xl p-4 sm:p-6 lg:p-3.5 space-y-5 lg:space-y-2.5 lg:shrink-0">
               {/* 11. Paket internet */}
               <div className="p-4 lg:p-3 rounded-xl bg-[#F7F8FA] border border-[#E8E8E8] space-y-4 lg:space-y-2">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <div className="flex items-center gap-2">
-                    <Wifi className="w-4 h-4 text-[#F36B21]" />
+                    <Wifi className="w-4 h-4 text-[#F36B21] shrink-0" />
                     <span className="text-xs font-bold text-[#202124]">
                       11. Paket internet <span className="text-rose-500">*</span>
                     </span>
@@ -1308,7 +1308,7 @@ export const CustomerRegistrationPage: React.FC = () => {
               {/* Foto KTP/SIM & Foto rumah tampak depan (Stacked on mobile, 2 cols side-by-side on desktop) */}
               <div className="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-2.5">
                 {/* Foto KTP/SIM */}
-                <div className="space-y-2 lg:space-y-1">
+                <div className="space-y-2 lg:space-y-1 min-w-0">
                   <div className="flex items-center justify-between gap-2">
                     <label className="text-xs font-semibold text-[#202124]">
                       Foto KTP/SIM <span className="text-rose-500">*</span>
@@ -1399,7 +1399,7 @@ export const CustomerRegistrationPage: React.FC = () => {
                 </div>
 
                 {/* Foto rumah tampak depan */}
-                <div className="space-y-2 lg:space-y-1">
+                <div className="space-y-2 lg:space-y-1 min-w-0">
                   <div className="flex items-center justify-between gap-2">
                     <label className="text-xs font-semibold text-[#202124]">
                       Foto rumah depan
@@ -1573,9 +1573,9 @@ export const CustomerRegistrationPage: React.FC = () => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white border border-[#E8E8E8] rounded-xl shadow-2xl overflow-hidden text-[#202124]"
+            className="w-full max-w-md max-h-[92dvh] flex flex-col bg-white border border-[#E8E8E8] rounded-xl shadow-2xl overflow-hidden text-[#202124]"
           >
-            <div className="px-5 py-3.5 border-b border-[#E8E8E8] bg-[#F7F8FA] flex items-center justify-between">
+            <div className="px-5 py-3.5 border-b border-[#E8E8E8] bg-[#F7F8FA] flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-[#269B63]" />
                 <h3 className="text-sm font-bold text-[#202124]">
@@ -1593,7 +1593,7 @@ export const CustomerRegistrationPage: React.FC = () => {
               </button>
             </div>
 
-            <div className="p-5 space-y-3.5 text-xs">
+            <div className="p-5 space-y-3.5 text-xs overflow-y-auto">
               <p className="text-slate-600 leading-relaxed">
                 Pastikan seluruh data calon pelanggan dan dokumen di bawah ini sudah benar sebelum dikirim ke tim Oxygen.id:
               </p>

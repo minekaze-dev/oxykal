@@ -718,7 +718,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
           <div className="hidden sm:flex absolute top-[3px] left-1/2 -translate-x-1/2 z-30 pointer-events-none items-center gap-1.5 select-none px-2.5 py-[1px] rounded-full bg-[#09090b] border border-zinc-700/80 shadow-sm">
             <div className="w-1 h-1 rounded-full bg-cyan-400 animate-pulse"></div>
             <span className="font-black tracking-[0.28em] text-[9px] text-zinc-200 font-mono uppercase">
-              AYPED
+              OXYPAD
             </span>
             <div className="w-1 h-1 rounded-full bg-zinc-500"></div>
           </div>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { BrowserRouter, Route, Routes, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { RevenueCalculatorMain } from './components/RevenueCalculatorMain';
 import { CustomerRegistrationPage } from './components/eregistration/CustomerRegistrationPage';
 import { OxygenCockpit } from './components/eregistration/OxygenCockpit';
@@ -35,8 +35,9 @@ function AppRoutes() {
 
   return (
     <Routes>
-      <Route path="/register" element={<CustomerRegistrationPage />} />
-      <Route path="/register/:token" element={<CustomerRegistrationPage />} />
+      <Route path="/registrasi-baru-oxygen" element={<CustomerRegistrationPage />} />
+      <Route path="/register" element={<Navigate to="/registrasi-baru-oxygen" replace />} />
+      <Route path="/register/:token" element={<Navigate to="/registrasi-baru-oxygen" replace />} />
       <Route
         path="/cockpit/*"
         element={

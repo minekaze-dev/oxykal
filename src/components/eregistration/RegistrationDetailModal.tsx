@@ -246,7 +246,10 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5 truncate">
-              {registration.customerName} · Token {registration.token}
+              {registration.customerName} ·{' '}
+              {registration.token === 'EFORM-OXYGEN'
+                ? 'E-Form Universal'
+                : `Token ${registration.token || '-'}`}
             </p>
           </div>
 
@@ -445,8 +448,12 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
                   <span className="font-mono font-semibold tabular-nums">{registration.registrationNumber}</span>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">Token Link</span>
-                  <span className="font-mono font-semibold">{registration.token || '-'}</span>
+                  <span className="text-slate-500">Sumber Form</span>
+                  <span className="font-mono font-semibold">
+                    {registration.token === 'EFORM-OXYGEN'
+                      ? 'E-Form Universal'
+                      : registration.token || '-'}
+                  </span>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-slate-500">Dibantu Sales Lain?</span>
@@ -511,19 +518,28 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-slate-500">RT / RW</span>
-                  <span className="tabular-nums">{registration.rt} / {registration.rw}</span>
+                  <span className="tabular-nums">
+                    {registration.rt || registration.rw
+                      ? `${registration.rt || '-'} / ${registration.rw || '-'}`
+                      : '-'}
+                  </span>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-slate-500">Kelurahan / Kecamatan</span>
-                  <span className="text-right">{registration.kelurahan}, {registration.kecamatan}</span>
+                  <span className="text-right">
+                    {[registration.kelurahan, registration.kecamatan].filter(Boolean).join(', ') || '-'}
+                  </span>
                 </div>
                 <div className="flex justify-between gap-2">
                   <span className="text-slate-500">Kota / Provinsi</span>
-                  <span className="text-right">{registration.city}, {registration.province} ({registration.postalCode})</span>
+                  <span className="text-right">
+                    {[registration.city, registration.province].filter(Boolean).join(', ') || '-'}
+                    {registration.postalCode ? ` (${registration.postalCode})` : ''}
+                  </span>
                 </div>
                 <div>
                   <span className="text-slate-500 block">Patokan Lokasi</span>
-                  <span className="text-[#202124]">{registration.locationLandmark}</span>
+                  <span className="text-[#202124]">{registration.locationLandmark || '-'}</span>
                 </div>
                 <div className="pt-1">
                   <a
@@ -566,7 +582,9 @@ export const RegistrationDetailModal: React.FC<RegistrationDetailModalProps> = (
                   <div className="flex justify-between gap-2">
                     <span className="text-slate-500">Harga (Snapshot)</span>
                     <span className="font-bold text-[#F36B21] tabular-nums">
-                      {formatIdr(registration.priceSnapshot)}
+                      {registration.priceSnapshot > 0
+                        ? formatIdr(registration.priceSnapshot)
+                        : 'Sesuai Katalog CS (Input Manual)'}
                     </span>
                   </div>
                   <div className="flex justify-between gap-2">

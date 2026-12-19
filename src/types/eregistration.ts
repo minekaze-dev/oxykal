@@ -20,7 +20,7 @@ export interface SalesRep {
   createdAt: string;
 }
 
-export type PackageCategory = 'OxyLite' | 'Stream';
+export type PackageCategory = 'OxyLite' | 'Stream' | 'Oxygen';
 export type PackageRegion = 'Jawa' | 'Luar Jawa' | 'All';
 export type OxyliteRegion = 'Jawa' | 'Luar Jawa';
 

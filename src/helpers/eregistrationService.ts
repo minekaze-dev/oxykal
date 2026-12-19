@@ -65,8 +65,9 @@ export function isValidKtpNumber(ktp: string): boolean {
 }
 
 export function isValidEmail(email: string): boolean {
-  if (!email.trim()) return true;
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const clean = email.trim();
+  if (!clean) return false;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean);
 }
 
 export function isValidMapsUrl(url: string): boolean {
@@ -725,7 +726,6 @@ export async function fetchDocumentPreviewUrl(
 }
 
 export interface SubmitRegistrationPayload {
-  token: string;
   previousSalesStatus: YesNoChoice;
   previousSalesName: string;
   previousSalesNote: string;
@@ -749,7 +749,9 @@ export interface SubmitRegistrationPayload {
   previousOxygenCustomer: YesNoChoice;
   oldCustomerNumber: string;
   previousOxygenNote: string;
-  packageId: string;
+  packageCategory?: PackageCategory;
+  packageSpeed: number;
+  packageRegion?: OxyliteRegion;
   paymentMethod: PaymentMethod;
   ktpFile: File | null;
   houseFile: File | null;
@@ -759,27 +761,16 @@ export interface SubmitRegistrationPayload {
 export async function submitCustomerRegistration(
   payload: SubmitRegistrationPayload
 ): Promise<{ success: true; registration: RegistrationRecord } | { success: false; error: string }> {
-  const { link, error: linkErr } = await fetchLinkByToken(payload.token);
-  if (linkErr) {
-    return { success: false, error: linkErr };
-  }
-  if (!link) {
-    return { success: false, error: 'Token registrasi tidak ditemukan atau tidak valid.' };
-  }
-  if (link.status === 'Expired' || new Date(link.expiresAt).getTime() < Date.now()) {
-    return { success: false, error: 'Link registrasi ini sudah kedaluwarsa. Hubungi tim Oxygen.' };
-  }
-  if (link.status === 'Submitted') {
-    return {
-      success: false,
-      error: 'Link registrasi ini sudah pernah dikirim sebelumnya. Pengajuan ganda ditolak.',
-    };
-  }
-
   // Required personal & address validation
-  if (!payload.customerName.trim()) return { success: false, error: 'Nama lengkap sesuai KTP wajib diisi.' };
-  if (!payload.birthPlace.trim()) return { success: false, error: 'Tempat lahir wajib diisi.' };
-  if (!payload.birthDate.trim()) return { success: false, error: 'Tanggal lahir wajib diisi.' };
+  if (!payload.customerName.trim()) {
+    return { success: false, error: 'Nama lengkap sesuai KTP wajib diisi.' };
+  }
+  if (!payload.birthPlace.trim()) {
+    return { success: false, error: 'Tempat lahir wajib diisi.' };
+  }
+  if (!payload.birthDate.trim()) {
+    return { success: false, error: 'Tanggal lahir wajib diisi.' };
+  }
   if (!isValidKtpNumber(payload.ktpNumber)) {
     return { success: false, error: 'Nomor KTP harus tepat 16 digit angka.' };
   }
@@ -789,49 +780,65 @@ export async function submitCustomerRegistration(
   if (!isValidIndonesianPhone(payload.phone2)) {
     return { success: false, error: 'Format Nomor HP 2 (WhatsApp aktif) tidak valid.' };
   }
-  if (!isValidEmail(payload.email)) {
-    return { success: false, error: 'Format email tidak valid.' };
+  if (!payload.email.trim() || !isValidEmail(payload.email)) {
+    return { success: false, error: 'Alamat email wajib diisi dengan format yang valid.' };
   }
-  if (
-    !payload.address.trim() ||
-    !payload.rt.trim() ||
-    !payload.rw.trim() ||
-    !payload.kelurahan.trim() ||
-    !payload.kecamatan.trim() ||
-    !payload.city.trim() ||
-    !payload.province.trim() ||
-    !payload.postalCode.trim()
-  ) {
+  if (!payload.address.trim()) {
     return {
       success: false,
-      error: 'Lengkapi seluruh rincian alamat pemasangan (Jalan, RT/RW, Kelurahan, Kecamatan, Kota, Provinsi, Kode Pos).',
+      error: 'Nama jalan dan nomor rumah wajib diisi.',
     };
   }
-  if (!payload.locationLandmark.trim()) {
-    return { success: false, error: 'Patokan lokasi wajib diisi.' };
-  }
   if (!isValidMapsUrl(payload.mapsUrl)) {
-    return { success: false, error: 'Link Google Maps alamat pemasangan wajib diisi dengan format link yang valid.' };
+    return {
+      success: false,
+      error: 'Link lokasi pemasangan Google Maps wajib diisi dengan format link yang valid.',
+    };
   }
 
-  // Documents validation
-  if (!payload.ktpFile || !payload.houseFile) {
-    return { success: false, error: 'Foto KTP/SIM dan foto rumah tampak depan wajib diunggah.' };
+  // Package & speed validation
+  const cleanSpeed = Math.round(Number(payload.packageSpeed));
+  if (!Number.isFinite(cleanSpeed) || cleanSpeed <= 0) {
+    return { success: false, error: 'Kecepatan paket (Mbps) wajib diisi dengan angka lebih dari 0.' };
+  }
+  const effectiveCategory: PackageCategory = payload.packageCategory || 'Oxygen';
+  const effectiveRegion: PackageRegion =
+    effectiveCategory === 'OxyLite' && payload.packageRegion ? payload.packageRegion : 'All';
+
+  // Documents validation (Foto KTP/SIM wajib; Foto rumah opsional)
+  if (!payload.ktpFile) {
+    return { success: false, error: 'Foto KTP/SIM wajib diunggah.' };
   }
   const maxBytes = 5 * 1024 * 1024;
-  if (payload.ktpFile.size > maxBytes || payload.houseFile.size > maxBytes) {
-    return { success: false, error: 'Ukuran file maksimal 5 MB per file.' };
+  if (payload.ktpFile.size > maxBytes) {
+    return { success: false, error: 'Ukuran file Foto KTP/SIM maksimal 5 MB.' };
   }
   const ktpAllowed = ['image/jpeg', 'image/jpg', 'image/png', 'application/pdf'];
-  const houseAllowed = ['image/jpeg', 'image/jpg', 'image/png'];
-  if (!ktpAllowed.includes(payload.ktpFile.type.toLowerCase()) && !/\.(jpe?g|png|pdf)$/i.test(payload.ktpFile.name)) {
+  if (
+    !ktpAllowed.includes(payload.ktpFile.type.toLowerCase()) &&
+    !/\.(jpe?g|png|pdf)$/i.test(payload.ktpFile.name)
+  ) {
     return { success: false, error: 'Format Foto KTP/SIM harus JPG, JPEG, PNG, atau PDF.' };
   }
-  if (!houseAllowed.includes(payload.houseFile.type.toLowerCase()) && !/\.(jpe?g|png)$/i.test(payload.houseFile.name)) {
-    return { success: false, error: 'Format Foto Rumah harus JPG, JPEG, atau PNG.' };
+
+  if (payload.houseFile) {
+    if (payload.houseFile.size > maxBytes) {
+      return { success: false, error: 'Ukuran file Foto Rumah maksimal 5 MB.' };
+    }
+    const houseAllowed = ['image/jpeg', 'image/jpg', 'image/png'];
+    if (
+      !houseAllowed.includes(payload.houseFile.type.toLowerCase()) &&
+      !/\.(jpe?g|png)$/i.test(payload.houseFile.name)
+    ) {
+      return { success: false, error: 'Format Foto Rumah harus JPG, JPEG, atau PNG.' };
+    }
   }
+
   if (!payload.consentAccepted) {
-    return { success: false, error: 'Anda wajib mencentang pernyataan persetujuan sebelum mengirim registrasi.' };
+    return {
+      success: false,
+      error: 'Anda wajib mencentang pernyataan persetujuan sebelum mengirim formulir.',
+    };
   }
 
   // Duplicate KTP check in Supabase against non-rejected / non-cancelled submissions
@@ -852,58 +859,25 @@ export async function submitCustomerRegistration(
     };
   }
 
-  // Authoritative package eligibility & price validation from DB
-  const { packages: eligiblePackages, error: pkgErr } = await fetchEligiblePackagesForLink(link);
-  if (pkgErr && eligiblePackages.length === 0) {
-    return { success: false, error: pkgErr };
-  }
-  const selectedPkg = eligiblePackages.find((p) => p.id === payload.packageId);
-  if (!selectedPkg) {
-    return {
-      success: false,
-      error: 'Paket yang dipilih tidak tersedia untuk konfigurasi link registrasi Anda.',
-    };
-  }
-
-  let authoritativePrice = selectedPkg.monthlyPrice;
-  let serviceDuration = 1;
-  let promoName: string | null = null;
-
-  if (payload.paymentMethod === 'Tahunan') {
-    if (
-      selectedPkg.category !== 'Stream' ||
-      !selectedPkg.annualPromoEnabled ||
-      !selectedPkg.annualPrice ||
-      selectedPkg.annualPrice <= 0
-    ) {
-      return {
-        success: false,
-        error: 'Metode pembayaran tahunan tidak tersedia untuk paket ini.',
-      };
-    }
-    authoritativePrice = selectedPkg.annualPrice;
-    serviceDuration = selectedPkg.annualDurationMonths || 24;
-    promoName = selectedPkg.promoName || 'BAYAR 12 BULAN, GET 24 BULAN';
-  }
+  const authoritativePrice = 0;
+  const serviceDuration = payload.paymentMethod === 'Tahunan' ? 12 : 1;
+  const promoName: string | null = null;
 
   const now = new Date();
   const nowIso = now.toISOString();
   const datePart = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(
     now.getDate()
   ).padStart(2, '0')}`;
-  const uniqueSuffix = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}-${Math.random()
-    .toString(36)
-    .slice(2, 5)
-    .toUpperCase()}`;
+  const uniqueSuffix = `${String(now.getHours()).padStart(2, '0')}${String(
+    now.getMinutes()
+  ).padStart(2, '0')}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
   const registrationNumber = `OXG-${datePart}-${uniqueSuffix}`;
 
   // Upload documents to Supabase Storage private bucket
   const ktpPath = `registrations/${registrationNumber}/ktp_${Date.now()}_${sanitizeStorageFileName(
     payload.ktpFile.name
   )}`;
-  const housePath = `registrations/${registrationNumber}/house_${Date.now()}_${sanitizeStorageFileName(
-    payload.houseFile.name
-  )}`;
+  const uploadedPaths: string[] = [];
 
   const { error: ktpUploadErr } = await supabase.storage
     .from(REGISTRATION_DOCS_BUCKET)
@@ -918,34 +892,43 @@ export async function submitCustomerRegistration(
       error: `Gagal mengunggah Foto KTP/SIM ke storage: ${ktpUploadErr.message}`,
     };
   }
+  uploadedPaths.push(ktpPath);
 
-  const { error: houseUploadErr } = await supabase.storage
-    .from(REGISTRATION_DOCS_BUCKET)
-    .upload(housePath, payload.houseFile, {
-      contentType: payload.houseFile.type || 'application/octet-stream',
-      upsert: false,
-    });
+  let housePath: string | null = null;
+  if (payload.houseFile) {
+    housePath = `registrations/${registrationNumber}/house_${Date.now()}_${sanitizeStorageFileName(
+      payload.houseFile.name
+    )}`;
 
-  if (houseUploadErr) {
-    await supabase.storage.from(REGISTRATION_DOCS_BUCKET).remove([ktpPath]);
-    return {
-      success: false,
-      error: `Gagal mengunggah Foto Rumah ke storage: ${houseUploadErr.message}`,
-    };
+    const { error: houseUploadErr } = await supabase.storage
+      .from(REGISTRATION_DOCS_BUCKET)
+      .upload(housePath, payload.houseFile, {
+        contentType: payload.houseFile.type || 'application/octet-stream',
+        upsert: false,
+      });
+
+    if (houseUploadErr) {
+      await supabase.storage.from(REGISTRATION_DOCS_BUCKET).remove(uploadedPaths);
+      return {
+        success: false,
+        error: `Gagal mengunggah Foto Rumah ke storage: ${houseUploadErr.message}`,
+      };
+    }
+    uploadedPaths.push(housePath);
   }
 
-  const registrationInsert = {
+  const baseRegistrationInsert = {
     id: generateUuid(),
     registration_number: registrationNumber,
-    link_id: link.id,
-    token: link.token,
+    link_id: null,
+    token: 'EFORM-OXYGEN',
     customer_name: payload.customerName.trim(),
     birth_place: payload.birthPlace.trim(),
     birth_date: payload.birthDate.trim(),
     ktp_number: payload.ktpNumber.trim(),
     phone_1: payload.phone1.trim(),
     phone_2: payload.phone2.trim(),
-    email: payload.email.trim() || null,
+    email: payload.email.trim(),
     address: payload.address.trim(),
     rt: payload.rt.trim(),
     rw: payload.rw.trim(),
@@ -966,10 +949,10 @@ export async function submitCustomerRegistration(
       payload.previousOxygenCustomer === 'Sudah' ? payload.oldCustomerNumber.trim() || null : null,
     previous_oxygen_note:
       payload.previousOxygenCustomer === 'Sudah' ? payload.previousOxygenNote.trim() || null : null,
-    package_id: selectedPkg.id,
-    package_category: selectedPkg.category,
-    package_speed: selectedPkg.speedMbps,
-    package_region: selectedPkg.region,
+    package_id: null as string | null,
+    package_category: effectiveCategory,
+    package_speed: cleanSpeed,
+    package_region: effectiveRegion,
     payment_method: payload.paymentMethod,
     price_snapshot: authoritativePrice,
     service_duration: serviceDuration,
@@ -980,14 +963,32 @@ export async function submitCustomerRegistration(
     created_at: nowIso,
   };
 
-  const { data: insertedReg, error: regInsertErr } = await supabase
+  let { data: insertedReg, error: regInsertErr } = await supabase
     .from('registrations')
-    .insert(registrationInsert)
+    .insert(baseRegistrationInsert)
     .select('*')
     .single();
 
+  // If package_id column still has a NOT NULL constraint, retry with first available catalog ID
+  if (
+    regInsertErr &&
+    regInsertErr.message.toLowerCase().includes('package_id')
+  ) {
+    const { packages: catalogPackages } = await fetchPackages();
+    const fallbackPkgId = catalogPackages[0]?.id || null;
+    if (fallbackPkgId) {
+      const retryRes = await supabase
+        .from('registrations')
+        .insert({ ...baseRegistrationInsert, package_id: fallbackPkgId })
+        .select('*')
+        .single();
+      insertedReg = retryRes.data;
+      regInsertErr = retryRes.error;
+    }
+  }
+
   if (regInsertErr || !insertedReg) {
-    await supabase.storage.from(REGISTRATION_DOCS_BUCKET).remove([ktpPath, housePath]);
+    await supabase.storage.from(REGISTRATION_DOCS_BUCKET).remove(uploadedPaths);
     return {
       success: false,
       error: `Gagal menyimpan data registrasi ke database: ${regInsertErr?.message || 'Unknown error'}`,
@@ -995,7 +996,7 @@ export async function submitCustomerRegistration(
   }
 
   // Insert document metadata
-  const { error: docMetaErr } = await supabase.from('registration_documents').insert([
+  const docMetaRows = [
     {
       id: generateUuid(),
       registration_id: insertedReg.id,
@@ -1006,7 +1007,9 @@ export async function submitCustomerRegistration(
       storage_path: ktpPath,
       created_at: nowIso,
     },
-    {
+  ];
+  if (payload.houseFile && housePath) {
+    docMetaRows.push({
       id: generateUuid(),
       registration_id: insertedReg.id,
       document_type: 'house_front' satisfies RegistrationDocumentType,
@@ -1015,8 +1018,10 @@ export async function submitCustomerRegistration(
       file_size: payload.houseFile.size,
       storage_path: housePath,
       created_at: nowIso,
-    },
-  ]);
+    });
+  }
+
+  const { error: docMetaErr } = await supabase.from('registration_documents').insert(docMetaRows);
 
   if (docMetaErr) {
     console.warn('Gagal mencatat metadata dokumen:', docMetaErr.message);
@@ -1026,29 +1031,15 @@ export async function submitCustomerRegistration(
   const { error: histErr } = await supabase.from('registration_status_history').insert({
     id: generateUuid(),
     registration_id: insertedReg.id,
-    old_status: 'Link Opened',
+    old_status: 'Form Submitted',
     new_status: 'Form Submitted',
     changed_by: payload.customerName.trim(),
-    note: 'Formulir dikirim oleh customer melalui link registrasi',
+    note: 'Formulir dikirim melalui E-Form Registrasi Oxygen',
     created_at: nowIso,
   });
 
   if (histErr) {
     console.warn('Gagal mencatat riwayat status:', histErr.message);
-  }
-
-  // Mark link as Submitted
-  const { error: linkUpdateErr } = await supabase
-    .from('registration_links')
-    .update({
-      status: 'Submitted',
-      opened_at: link.openedAt || nowIso,
-      submitted_at: nowIso,
-    })
-    .eq('id', link.id);
-
-  if (linkUpdateErr) {
-    console.warn('Gagal memperbarui status link:', linkUpdateErr.message);
   }
 
   return { success: true, registration: mapRegistrationRow(insertedReg) };
@@ -1126,6 +1117,68 @@ export async function updateRegistrationDetails(
     return { error: `Gagal menyimpan perubahan data: ${error?.message || 'Unknown error'}` };
   }
   return { registration: mapRegistrationRow(updatedRow) };
+}
+
+export async function deleteCustomerRegistration(
+  registrationId: string
+): Promise<{ success: boolean; error?: string }> {
+  // Fetch attached document paths so private storage files are cleaned up too
+  const { data: docsData } = await supabase
+    .from('registration_documents')
+    .select('storage_path')
+    .eq('registration_id', registrationId);
+
+  const storagePaths = (docsData || [])
+    .map((d) => String(d.storage_path || ''))
+    .filter(Boolean);
+
+  if (storagePaths.length > 0) {
+    const { error: storageRemoveErr } = await supabase.storage
+      .from(REGISTRATION_DOCS_BUCKET)
+      .remove(storagePaths);
+    if (storageRemoveErr) {
+      console.warn('Gagal menghapus file dokumen di Storage:', storageRemoveErr.message);
+    }
+  }
+
+  // Delete child rows explicitly before parent row
+  const { error: docDelErr } = await supabase
+    .from('registration_documents')
+    .delete()
+    .eq('registration_id', registrationId);
+
+  if (docDelErr) {
+    return {
+      success: false,
+      error: `Gagal menghapus metadata dokumen: ${docDelErr.message}`,
+    };
+  }
+
+  const { error: histDelErr } = await supabase
+    .from('registration_status_history')
+    .delete()
+    .eq('registration_id', registrationId);
+
+  if (histDelErr) {
+    return {
+      success: false,
+      error: `Gagal menghapus riwayat status: ${histDelErr.message}`,
+    };
+  }
+
+  const { error: regDelErr } = await supabase
+    .from('registrations')
+    .delete()
+    .eq('id', registrationId);
+
+  if (regDelErr) {
+    return {
+      success: false,
+      error: `Gagal menghapus data customer: ${regDelErr.message}`,
+    };
+  }
+
+  return { success: true };
 }
 
 export function getStatusBadgeStyle(status: RegistrationStatus | string): {

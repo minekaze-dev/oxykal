@@ -21,12 +21,9 @@ import {
   Info,
   KeyRound,
   LayoutDashboard,
-  Link2,
   Loader2,
-  LogOut,
   Maximize2,
   Menu,
-  MessageCircle,
   Package,
   Plus,
   RefreshCw,
@@ -43,12 +40,9 @@ import { OxygenLogo } from '../OxygenLogo';
 import { RegistrationDetailModal } from './RegistrationDetailModal';
 import {
   CockpitSession,
-  CoverageConfig,
-  OxyliteRegion,
   PackageCategory,
   PackageRegion,
   RegistrationDocumentMeta,
-  RegistrationLink,
   RegistrationPackage,
   RegistrationRecord,
   RegistrationStatus,
@@ -56,17 +50,12 @@ import {
 } from '../../types/eregistration';
 import {
   authenticateAdminCockpit,
-  buildWhatsappRegistrationMessage,
-  createRegistrationLink,
-  deleteRegistrationLink,
+  deleteCustomerRegistration,
   fetchDocumentsMeta,
-  fetchLinks,
   fetchPackages,
   fetchRegistrations,
   fetchStatusHistory,
-  filterEligiblePackages,
   formatIdr,
-  formatPhoneToWa,
   getCockpitSession,
   getStatusBadgeStyle,
   saveCockpitSession,
@@ -78,14 +67,12 @@ import {
 type CockpitTab =
   | 'overview'
   | 'registrations'
-  | 'create-link'
   | 'packages'
   | 'settings';
 
 const NAV_ITEMS: { id: CockpitTab; path: string; label: string; icon: React.ReactNode }[] = [
   { id: 'overview', path: '/cockpit', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" /> },
   { id: 'registrations', path: '/cockpit/registrations', label: 'Customer Terdaftar', icon: <Users className="w-4 h-4" /> },
-  { id: 'create-link', path: '/cockpit/create-link', label: 'Buat Link Registrasi', icon: <Link2 className="w-4 h-4" /> },
   { id: 'packages', path: '/cockpit/packages', label: 'Data Paket', icon: <Package className="w-4 h-4" /> },
   { id: 'settings', path: '/cockpit/settings', label: 'Settings', icon: <Settings className="w-4 h-4" /> },
 ];
@@ -154,31 +141,29 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
 
   // Live Supabase data state (no dummy data)
   const [packages, setPackages] = useState<RegistrationPackage[]>([]);
-  const [allLinks, setAllLinks] = useState<RegistrationLink[]>([]);
   const [allRegistrations, setAllRegistrations] = useState<RegistrationRecord[]>([]);
   const [allDocuments, setAllDocuments] = useState<RegistrationDocumentMeta[]>([]);
   const [allHistory, setAllHistory] = useState<RegistrationStatusHistory[]>([]);
   const [isLoadingData, setIsLoadingData] = useState<boolean>(false);
   const [dbError, setDbError] = useState<string>('');
+  const [copiedUniversalLink, setCopiedUniversalLink] = useState<boolean>(false);
 
   const loadCockpitData = async (): Promise<RegistrationRecord[]> => {
     setIsLoadingData(true);
-    const [pkgRes, lnkRes, regRes, docRes, histRes] = await Promise.all([
+    const [pkgRes, regRes, docRes, histRes] = await Promise.all([
       fetchPackages(),
-      fetchLinks(),
       fetchRegistrations(),
       fetchDocumentsMeta(),
       fetchStatusHistory(),
     ]);
 
     setPackages(pkgRes.packages);
-    setAllLinks(lnkRes.links);
     setAllRegistrations(regRes.registrations);
     setAllDocuments(docRes.documents);
     setAllHistory(histRes.history);
 
     const firstError =
-      regRes.error || lnkRes.error || pkgRes.error || docRes.error || histRes.error || '';
+      regRes.error || pkgRes.error || docRes.error || histRes.error || '';
     setDbError(firstError);
     setIsLoadingData(false);
     return regRes.registrations;
@@ -190,8 +175,6 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
     }
   }, [session]);
 
-  // Admin-only view: sees all submitted customer registrations and generated links
-  const visibleLinks = allLinks;
   const visibleRegistrations = allRegistrations;
 
   // Active tab resolved from local state (when embedded in tablet) or URL path (when fullscreen)
@@ -199,7 +182,6 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
     if (embeddedInTablet) return embeddedTab;
     const p = location.pathname.toLowerCase();
     if (p.startsWith('/cockpit/registrations')) return 'registrations';
-    if (p.startsWith('/cockpit/create-link')) return 'create-link';
     if (p.startsWith('/cockpit/packages')) return 'packages';
     if (p.startsWith('/cockpit/settings')) return 'settings';
     return 'overview';
@@ -229,27 +211,27 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
   // Simplified overview stats (Admin-only)
   const overviewStats = useMemo(() => {
     const totalRegistered = visibleRegistrations.length;
-    const linksPending = visibleLinks.filter(
-      (l) => l.status === 'Created' || l.status === 'Opened'
-    ).length;
     const needVerification = visibleRegistrations.filter(
       (r) =>
         r.approvalStatus === 'Form Submitted' ||
         r.approvalStatus === 'Under Verification'
     ).length;
-    const approvedOrActive = visibleRegistrations.filter((r) =>
-      ['Approved', 'Installation Scheduled', 'Installed / Activated'].includes(
-        r.approvalStatus
-      )
+    const approvedScheduled = visibleRegistrations.filter(
+      (r) =>
+        r.approvalStatus === 'Approved' ||
+        r.approvalStatus === 'Installation Scheduled'
+    ).length;
+    const installedActive = visibleRegistrations.filter(
+      (r) => r.approvalStatus === 'Installed / Activated'
     ).length;
 
     return {
       totalRegistered,
-      linksPending,
       needVerification,
-      approvedOrActive,
+      approvedScheduled,
+      installedActive,
     };
-  }, [visibleLinks, visibleRegistrations]);
+  }, [visibleRegistrations]);
 
   // Daily registration chart filter & chronological aggregation
   const [chartDateFrom, setChartDateFrom] = useState<string>('');
@@ -299,6 +281,29 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
   const [regPage, setRegPage] = useState<number>(1);
   const PAGE_SIZE = 8;
   const [selectedDetailReg, setSelectedDetailReg] = useState<RegistrationRecord | null>(null);
+  const [confirmDeleteRegId, setConfirmDeleteRegId] = useState<string | null>(null);
+  const [deletingRegId, setDeletingRegId] = useState<string | null>(null);
+
+  const handleDeleteRegistration = async (registrationId: string) => {
+    if (deletingRegId) return;
+    setDeletingRegId(registrationId);
+    setDbError('');
+
+    const res = await deleteCustomerRegistration(registrationId);
+    setDeletingRegId(null);
+
+    if (!res.success) {
+      setDbError(res.error || 'Gagal menghapus data customer.');
+      setConfirmDeleteRegId(null);
+      return;
+    }
+
+    if (selectedDetailReg?.id === registrationId) {
+      setSelectedDetailReg(null);
+    }
+    setConfirmDeleteRegId(null);
+    await loadCockpitData();
+  };
 
   const filteredRegistrations = useMemo(() => {
     const q = regSearch.trim().toLowerCase();
@@ -356,7 +361,16 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
       'Masa Layanan (Bulan)': r.serviceDuration,
       'Promo': r.promoName || '-',
       'Status': r.approvalStatus,
-      'Alamat': `${r.address}, RT ${r.rt}/RW ${r.rw}, ${r.kelurahan}, ${r.kecamatan}, ${r.city}, ${r.province} ${r.postalCode}`,
+      'Alamat': [
+        r.address,
+        r.rt || r.rw ? `RT ${r.rt || '-'}/RW ${r.rw || '-'}` : '',
+        r.kelurahan,
+        r.kecamatan,
+        r.city,
+        [r.province, r.postalCode].filter(Boolean).join(' '),
+      ]
+        .filter(Boolean)
+        .join(', '),
       'Google Maps': r.mapsUrl,
     }));
     const sheet = XLSX.utils.json_to_sheet(rows);
@@ -365,90 +379,16 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
     XLSX.writeFile(wb, `Oxygen_Customer_Terdaftar_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
-  // Create Link state
-  const [linkCustomerName, setLinkCustomerName] = useState<string>('');
-  const [linkCustomerPhone, setLinkCustomerPhone] = useState<string>('');
-  const [linkCategoryConfig, setLinkCategoryConfig] =
-    useState<CoverageConfig>('OXYLITE_STREAM');
-  const [linkRegion, setLinkRegion] = useState<OxyliteRegion>('Jawa');
-  const [linkError, setLinkError] = useState<string>('');
-  const [isCreatingLink, setIsCreatingLink] = useState<boolean>(false);
-  const [generatedLink, setGeneratedLink] = useState<RegistrationLink | null>(null);
-  const [copiedLinkToken, setCopiedLinkToken] = useState<string | null>(null);
-  const [confirmDeleteLinkId, setConfirmDeleteLinkId] = useState<string | null>(null);
-  const [deletingLinkId, setDeletingLinkId] = useState<string | null>(null);
-  const [linkTableError, setLinkTableError] = useState<string>('');
+  // Universal E-Form URL (/registrasi-baru-oxygen)
+  const universalRegisterUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/registrasi-baru-oxygen`
+      : '/registrasi-baru-oxygen';
 
-  const linkPreviewPackages = useMemo(() => {
-    return filterEligiblePackages(packages, {
-      categoryConfig: linkCategoryConfig,
-      region: linkCategoryConfig === 'STREAM_ONLY' ? null : linkRegion,
-    });
-  }, [linkCategoryConfig, linkRegion, packages]);
-
-  const handleGenerateLink = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isCreatingLink) return;
-    setLinkError('');
-    setIsCreatingLink(true);
-    const adminPicName = session?.name || 'Admin Oxygen';
-
-    const res = await createRegistrationLink({
-      customerName: linkCustomerName,
-      customerPhone: linkCustomerPhone,
-      salesName: adminPicName,
-      categoryConfig: linkCategoryConfig,
-      region: linkCategoryConfig === 'STREAM_ONLY' ? null : linkRegion,
-    });
-
-    setIsCreatingLink(false);
-
-    if (res.error || !res.link) {
-      setLinkError(res.error || 'Gagal membuat link registrasi.');
-      return;
-    }
-
-    setGeneratedLink(res.link);
-    setLinkCustomerName('');
-    setLinkCustomerPhone('');
-    await loadCockpitData();
-  };
-
-  const handleDeleteLink = async (linkId: string) => {
-    if (deletingLinkId) return;
-    setDeletingLinkId(linkId);
-    setLinkTableError('');
-
-    const res = await deleteRegistrationLink(linkId);
-    setDeletingLinkId(null);
-
-    if (!res.success) {
-      setLinkTableError(res.error || 'Gagal menghapus link registrasi.');
-      setConfirmDeleteLinkId(null);
-      return;
-    }
-
-    if (generatedLink?.id === linkId) {
-      setGeneratedLink(null);
-    }
-    setConfirmDeleteLinkId(null);
-    await loadCockpitData();
-  };
-
-  const getAbsoluteRegisterUrl = (token: string) =>
-    `${window.location.origin}/register/${token}`;
-
-  const handleCopyRegistrationUrl = (token: string) => {
-    navigator.clipboard.writeText(getAbsoluteRegisterUrl(token));
-    setCopiedLinkToken(token);
-    window.setTimeout(() => setCopiedLinkToken(null), 1800);
-  };
-
-  const handleSendLinkWa = (link: { token: string; customerName: string; customerPhone: string }) => {
-    const url = getAbsoluteRegisterUrl(link.token);
-    const msg = buildWhatsappRegistrationMessage(url, link.customerName);
-    const waPhone = formatPhoneToWa(link.customerPhone);
-    window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+  const handleCopyUniversalUrl = () => {
+    navigator.clipboard.writeText(universalRegisterUrl);
+    setCopiedUniversalLink(true);
+    window.setTimeout(() => setCopiedUniversalLink(false), 1800);
   };
 
   // Package management state (§18)
@@ -624,7 +564,7 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
           <div className="p-3 rounded-lg bg-amber-50/70 border border-amber-200 text-xs text-amber-900 flex items-start gap-2 leading-relaxed">
             <ShieldAlert className="w-4 h-4 text-[#F36B21] shrink-0 mt-0.5" />
             <span>
-              <strong>Akses Admin:</strong> Masuk sebagai Admin untuk mengelola link registrasi dan memantau customer terdaftar.
+              <strong>Akses Admin:</strong> Masuk sebagai Admin untuk memantau data registrasi pelanggan dan mengelola paket internet.
             </span>
           </div>
 
@@ -769,7 +709,6 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
               onClick={handleLogoutCockpit}
               className="w-full min-h-[36px] px-3 py-1.5 rounded-lg text-rose-600 hover:bg-rose-50 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
             >
-              <LogOut className="w-3.5 h-3.5" />
               <span>Keluar Cockpit</span>
             </button>
           )}
@@ -933,7 +872,6 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
               <h1 className="text-lg sm:text-xl font-bold text-[#202124] mt-0.5">
                 {activeTab === 'overview' && 'Ringkasan Dashboard'}
                 {activeTab === 'registrations' && 'Customer Terdaftar'}
-                {activeTab === 'create-link' && 'Buat Link Registrasi'}
                 {activeTab === 'packages' && 'Data Paket & Harga'}
                 {activeTab === 'settings' && 'Pengaturan'}
               </h1>
@@ -973,16 +911,14 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
                 </button>
               )}
 
-              {activeTab !== 'create-link' && (
-                <button
-                  type="button"
-                  onClick={() => navigateTab('create-link')}
-                  className="min-h-[38px] px-4 py-2 rounded-lg bg-[#F36B21] hover:bg-[#dc5b16] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Buat Link Registrasi</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => navigate('/registrasi-baru-oxygen')}
+                className="min-h-[38px] px-4 py-2 rounded-lg bg-[#F36B21] hover:bg-[#dc5b16] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Buka E-Form</span>
+              </button>
             </div>
           </div>
 
@@ -1005,20 +941,48 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
           {/* 1. OVERVIEW TAB (SIMPLE & FOCUSED) */}
           {activeTab === 'overview' && (
             <div className="space-y-5">
+              {/* Universal Registration Link Bar */}
+              <div className="bg-white border border-[#E8E8E8] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-[#202124]">
+                    Link Universal E-Form Registrasi (Satu Link untuk Semua)
+                  </div>
+                  <div className="text-xs font-mono text-slate-600 truncate mt-0.5">
+                    {universalRegisterUrl}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleCopyUniversalUrl}
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#F7F8FA] hover:bg-slate-200/70 border border-[#E8E8E8] text-xs font-semibold text-[#202124] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedUniversalLink ? (
+                      <Check className="w-3.5 h-3.5 text-[#269B63]" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    <span>{copiedUniversalLink ? 'Link Tersalin' : 'Salin Link'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/registrasi-baru-oxygen')}
+                    className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-[#269B63] hover:bg-[#1f8353] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Isi E-Form</span>
+                  </button>
+                </div>
+              </div>
+
               {/* 4 Clean KPI Cards */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {[
                   {
                     label: 'Customer Terdaftar',
-                    sub: 'Sudah isi link & kirim',
+                    sub: 'Total pengajuan masuk',
                     value: overviewStats.totalRegistered,
                     accent: 'text-[#F36B21]',
-                  },
-                  {
-                    label: 'Link Belum Submit',
-                    sub: 'Menunggu customer isi',
-                    value: overviewStats.linksPending,
-                    accent: 'text-[#202124]',
                   },
                   {
                     label: 'Perlu Verifikasi',
@@ -1027,9 +991,15 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
                     accent: 'text-amber-700',
                   },
                   {
-                    label: 'Approved / Aktif',
-                    sub: 'Siap pasang / aktif',
-                    value: overviewStats.approvedOrActive,
+                    label: 'Approved / Terjadwal',
+                    sub: 'Siap & jadwal pasang',
+                    value: overviewStats.approvedScheduled,
+                    accent: 'text-indigo-700',
+                  },
+                  {
+                    label: 'Installed / Activated',
+                    sub: 'Sudah aktif terpasang',
+                    value: overviewStats.installedActive,
                     accent: 'text-[#269B63]',
                   },
                 ].map((stat) => (
@@ -1182,6 +1152,7 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
                     className="min-h-[38px] px-3 py-1.5 rounded-lg border border-[#E8E8E8] bg-[#F7F8FA] text-xs"
                   >
                     <option value="ALL">Semua Kategori</option>
+                    <option value="Oxygen">Oxygen (Manual)</option>
                     <option value="OxyLite">OxyLite</option>
                     <option value="Stream">Stream</option>
                   </select>
@@ -1251,6 +1222,8 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
                       ) : (
                         paginatedRegistrations.map((r) => {
                           const st = getStatusBadgeStyle(r.approvalStatus);
+                          const isConfirmingDelete = confirmDeleteRegId === r.id;
+                          const isDeletingThis = deletingRegId === r.id;
                           return (
                             <tr key={r.id} className="hover:bg-[#F7F8FA]/80">
                               <td className="py-2.5 px-3 font-mono font-semibold tabular-nums whitespace-nowrap">
@@ -1273,7 +1246,8 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
                                 {r.packageSpeed} Mbps
                               </td>
                               <td className="py-2.5 px-3 tabular-nums whitespace-nowrap">
-                                {r.paymentMethod} · {formatIdr(r.priceSnapshot)}
+                                {r.paymentMethod}
+                                {r.priceSnapshot > 0 ? ` · ${formatIdr(r.priceSnapshot)}` : ''}
                               </td>
                               <td className="py-2.5 px-3 whitespace-nowrap">
                                 <select
@@ -1294,13 +1268,48 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
                                 </select>
                               </td>
                               <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedDetailReg(r)}
-                                  className="px-2.5 py-1 rounded bg-[#F7F8FA] hover:bg-slate-200/70 border border-[#E8E8E8] font-semibold cursor-pointer"
-                                >
-                                  Lihat Detail
-                                </button>
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedDetailReg(r)}
+                                    className="px-2.5 py-1 rounded bg-[#F7F8FA] hover:bg-slate-200/70 border border-[#E8E8E8] font-semibold cursor-pointer"
+                                  >
+                                    Lihat Detail
+                                  </button>
+                                  {isConfirmingDelete ? (
+                                    <div className="inline-flex items-center gap-1 pl-1 border-l border-[#E8E8E8]">
+                                      <button
+                                        type="button"
+                                        disabled={isDeletingThis}
+                                        onClick={() => handleDeleteRegistration(r.id)}
+                                        className="px-2 py-1 rounded bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-semibold cursor-pointer inline-flex items-center gap-1"
+                                      >
+                                        {isDeletingThis && (
+                                          <Loader2 className="w-3 h-3 animate-spin" />
+                                        )}
+                                        <span>Ya, Hapus</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={isDeletingThis}
+                                        onClick={() => setConfirmDeleteRegId(null)}
+                                        className="px-2 py-1 rounded border border-[#E8E8E8] bg-white hover:bg-slate-100 text-slate-600 cursor-pointer"
+                                      >
+                                        Batal
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteRegId(r.id)}
+                                      className="px-2 py-1 rounded border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 inline-flex items-center gap-1 cursor-pointer"
+                                      title="Hapus data customer"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                      <span>Hapus</span>
+                                    </button>
+                                  )}
+                                </div>
                               </td>
                             </tr>
                           );
@@ -1340,337 +1349,7 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
             </div>
           )}
 
-          {/* 3. BUAT LINK REGISTRASI TAB (§14 & §15) */}
-          {activeTab === 'create-link' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              {/* Left Form */}
-              <div className="lg:col-span-7 bg-white border border-[#E8E8E8] rounded-xl p-5 space-y-4">
-                <form onSubmit={handleGenerateLink} className="space-y-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                    <div className="space-y-1">
-                      <label className="block text-xs font-semibold text-slate-700">
-                        1. Nama Customer <span className="text-rose-500">*</span>
-                      </label>
-                      <input
-                        type="text"
-                        value={linkCustomerName}
-                        onChange={(e) => setLinkCustomerName(e.target.value)}
-                        placeholder="Nama calon pelanggan"
-                        className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E8E8E8] bg-white text-sm focus:outline-none focus:border-[#F36B21]"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="block text-xs font-semibold text-slate-700">
-                        2. Nomor WhatsApp Customer <span className="text-rose-500">*</span>
-                      </label>
-                      <input
-                        type="tel"
-                        value={linkCustomerPhone}
-                        onChange={(e) => setLinkCustomerPhone(e.target.value)}
-                        placeholder="0812xxxxxxxx"
-                        className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E8E8E8] bg-white text-sm tabular-nums focus:outline-none focus:border-[#F36B21]"
-                      />
-                    </div>
-                  </div>
 
-                  <div className="space-y-2">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      3. Pilih Kategori Coverage <span className="text-rose-500">*</span>
-                    </label>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                      {(
-                        [
-                          { id: 'OXYLITE_STREAM', label: 'OxyLite + Stream' },
-                          { id: 'STREAM_ONLY', label: 'Stream Only' },
-                          { id: 'OXYLITE_ONLY', label: 'OxyLite Only' },
-                        ] as { id: CoverageConfig; label: string }[]
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setLinkCategoryConfig(opt.id)}
-                          className={`min-h-[42px] px-3 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
-                            linkCategoryConfig === opt.id
-                              ? 'bg-orange-50 border-[#F36B21] text-[#C84E0E]'
-                              : 'bg-white border-[#E8E8E8] text-slate-700 hover:bg-[#F7F8FA]'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  {linkCategoryConfig !== 'STREAM_ONLY' && (
-                    <div className="space-y-2">
-                      <label className="block text-xs font-semibold text-slate-700">
-                        4. Pilih Wilayah Harga OxyLite <span className="text-rose-500">*</span>
-                      </label>
-                      <div className="grid grid-cols-2 gap-2.5">
-                        {(['Jawa', 'Luar Jawa'] as OxyliteRegion[]).map((reg) => (
-                          <button
-                            key={reg}
-                            type="button"
-                            onClick={() => setLinkRegion(reg)}
-                            className={`min-h-[42px] px-3 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
-                              linkRegion === reg
-                                ? 'bg-emerald-50 border-[#269B63] text-[#196E45]'
-                                : 'bg-white border-[#E8E8E8] text-slate-700 hover:bg-[#F7F8FA]'
-                            }`}
-                          >
-                            {reg}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {linkError && (
-                    <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 shrink-0" />
-                      <span>{linkError}</span>
-                    </div>
-                  )}
-
-                  <button
-                    type="submit"
-                    disabled={isCreatingLink}
-                    className="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-[#F36B21] hover:bg-[#dc5b16] disabled:opacity-60 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
-                  >
-                    {isCreatingLink ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Link2 className="w-4 h-4" />
-                    )}
-                    <span>
-                      {isCreatingLink
-                        ? 'MENYIMPAN LINK KE DATABASE...'
-                        : 'GENERATE REGISTRATION LINK'}
-                    </span>
-                  </button>
-                </form>
-
-                {/* Generated Link Result */}
-                {generatedLink && (
-                  <div className="p-4 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-3">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-bold text-[#196E45]">
-                        Link Registrasi Siap Dikirim ({generatedLink.registrationId})
-                      </span>
-                      <span className="font-mono text-slate-600">{generatedLink.token}</span>
-                    </div>
-                    <div className="p-2.5 rounded-lg bg-white border border-[#E8E8E8] font-mono text-xs text-[#202124] break-all">
-                      {getAbsoluteRegisterUrl(generatedLink.token)}
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyRegistrationUrl(generatedLink.token)}
-                        className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-[#E8E8E8] text-xs font-semibold text-[#202124] inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        {copiedLinkToken === generatedLink.token ? (
-                          <Check className="w-3.5 h-3.5 text-[#269B63]" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                        <span>
-                          {copiedLinkToken === generatedLink.token ? 'Link Tersalin' : 'Copy Link'}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/register/${generatedLink.token}?preview=1`)}
-                        className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-[#E8E8E8] text-xs font-semibold text-[#202124] inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>Preview</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleSendLinkWa(generatedLink)}
-                        className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#269B63] hover:bg-[#1f8353] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        <span>Kirim WhatsApp</span>
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Right Live Customer Package Preview (§8 & §14) */}
-              <div className="lg:col-span-5 bg-white border border-[#E8E8E8] rounded-xl p-5 space-y-3">
-                <h2 className="text-xs font-bold text-[#202124] border-b border-[#E8E8E8] pb-2">
-                  Preview Paket yang Terlihat oleh Customer
-                </h2>
-                <div className="p-2.5 rounded-lg bg-[#F7F8FA] border border-[#E8E8E8] text-[11px] text-slate-700 flex items-start gap-2">
-                  <Info className="w-3.5 h-3.5 text-[#F36B21] shrink-0 mt-0.5" />
-                  <span>
-                    INFORMASI: Paket dengan STB TV sedang tidak tersedia untuk sementara waktu. Silakan pilih paket internet reguler yang tersedia.
-                  </span>
-                </div>
-                <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-                  {linkPreviewPackages.map((pkg) => (
-                    <div
-                      key={pkg.id}
-                      className="p-2.5 rounded-lg border border-[#E8E8E8] bg-[#F7F8FA] flex items-center justify-between gap-2 text-xs"
-                    >
-                      <div>
-                        <div className="font-bold text-[#202124]">
-                          {pkg.category} {pkg.speedMbps} Mbps
-                          {pkg.category === 'OxyLite' ? ` (${pkg.region})` : ''}
-                        </div>
-                        {pkg.annualPromoEnabled && pkg.annualPrice && (
-                          <div className="text-[11px] text-[#269B63] font-medium">
-                            Tahunan: {formatIdr(pkg.annualPrice)} ({pkg.promoName})
-                          </div>
-                        )}
-                      </div>
-                      <div className="font-bold text-[#F36B21] tabular-nums">
-                        {formatIdr(pkg.monthlyPrice)}/bln
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Recent Links List (§15) */}
-              <div className="lg:col-span-12 bg-white border border-[#E8E8E8] rounded-xl overflow-hidden">
-                <div className="px-4 py-3 border-b border-[#E8E8E8] flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-xs font-bold text-[#202124]">
-                    Riwayat Link Registrasi ({visibleLinks.length})
-                  </h2>
-                  {linkTableError && (
-                    <span className="text-xs text-rose-600 font-medium">{linkTableError}</span>
-                  )}
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-[#F7F8FA] border-b border-[#E8E8E8] text-slate-500 whitespace-nowrap">
-                        <th className="py-2.5 px-3 font-semibold">Token</th>
-                        <th className="py-2.5 px-3 font-semibold">Customer</th>
-                        <th className="py-2.5 px-3 font-semibold">WhatsApp</th>
-                        <th className="py-2.5 px-3 font-semibold">Coverage & Wilayah</th>
-                        <th className="py-2.5 px-3 font-semibold">Status Link</th>
-                        <th className="py-2.5 px-3 font-semibold text-right">Aksi</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#E8E8E8]">
-                      {visibleLinks.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="py-8 text-center text-slate-500">
-                            Belum ada riwayat link registrasi. Buat link baru melalui formulir di atas.
-                          </td>
-                        </tr>
-                      ) : (
-                        visibleLinks.map((lnk) => {
-                          const isConfirmingDelete = confirmDeleteLinkId === lnk.id;
-                          const isDeletingThis = deletingLinkId === lnk.id;
-
-                          return (
-                            <tr key={lnk.id} className="hover:bg-[#F7F8FA]/70">
-                              <td className="py-2.5 px-3 font-mono font-bold whitespace-nowrap">
-                                {lnk.token}
-                              </td>
-                              <td className="py-2.5 px-3 font-medium whitespace-nowrap">
-                                {lnk.customerName}
-                              </td>
-                              <td className="py-2.5 px-3 tabular-nums whitespace-nowrap">
-                                {lnk.customerPhone}
-                              </td>
-                              <td className="py-2.5 px-3 whitespace-nowrap">
-                                {lnk.categoryConfig.replace('_', ' + ')}
-                                {lnk.region ? ` (${lnk.region})` : ''}
-                              </td>
-                              <td className="py-2.5 px-3 whitespace-nowrap">
-                                <span
-                                  className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${
-                                    lnk.status === 'Submitted'
-                                      ? 'bg-emerald-50 text-[#196E45] border-emerald-200'
-                                      : lnk.status === 'Opened'
-                                        ? 'bg-sky-50 text-sky-700 border-sky-200'
-                                        : lnk.status === 'Expired'
-                                          ? 'bg-rose-50 text-rose-700 border-rose-200'
-                                          : 'bg-slate-100 text-slate-700 border-slate-200'
-                                  }`}
-                                >
-                                  {lnk.status}
-                                </span>
-                              </td>
-                              <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                                <div className="inline-flex items-center gap-1.5">
-                                  <button
-                                    type="button"
-                                    disabled={lnk.status === 'Expired'}
-                                    onClick={() => handleCopyRegistrationUrl(lnk.token)}
-                                    className="px-2 py-1 rounded border border-[#E8E8E8] bg-white hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
-                                  >
-                                    {copiedLinkToken === lnk.token ? 'Tersalin' : 'Copy'}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => navigate(`/register/${lnk.token}?preview=1`)}
-                                    className="px-2 py-1 rounded border border-[#E8E8E8] bg-white hover:bg-slate-100 cursor-pointer"
-                                  >
-                                    Preview
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={lnk.status === 'Expired'}
-                                    onClick={() => handleSendLinkWa(lnk)}
-                                    className="px-2 py-1 rounded bg-[#269B63] text-white disabled:opacity-40 cursor-pointer"
-                                  >
-                                    WA
-                                  </button>
-
-                                  {isConfirmingDelete ? (
-                                    <div className="inline-flex items-center gap-1 pl-1 border-l border-[#E8E8E8]">
-                                      <button
-                                        type="button"
-                                        disabled={isDeletingThis}
-                                        onClick={() => handleDeleteLink(lnk.id)}
-                                        className="px-2 py-1 rounded bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-semibold cursor-pointer inline-flex items-center gap-1"
-                                      >
-                                        {isDeletingThis && (
-                                          <Loader2 className="w-3 h-3 animate-spin" />
-                                        )}
-                                        <span>Ya, Hapus</span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        disabled={isDeletingThis}
-                                        onClick={() => setConfirmDeleteLinkId(null)}
-                                        className="px-2 py-1 rounded border border-[#E8E8E8] bg-white hover:bg-slate-100 text-slate-600 cursor-pointer"
-                                      >
-                                        Batal
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={() => setConfirmDeleteLinkId(lnk.id)}
-                                      className="px-2 py-1 rounded border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-700 inline-flex items-center gap-1 cursor-pointer"
-                                      title="Hapus link registrasi"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                      <span>Hapus</span>
-                                    </button>
-                                  )}
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          )}
 
           {/* 4. DATA PAKET TAB (§18) */}
           {activeTab === 'packages' && (
@@ -1933,20 +1612,14 @@ export const OxygenCockpit: React.FC<OxygenCockpitProps> = ({
                   <h2 className="text-sm font-bold text-[#202124]">Sinkronisasi Database Supabase</h2>
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Seluruh link registrasi, pengajuan formulir customer, dokumen identitas, dan konfigurasi paket internet tersimpan langsung di database Supabase.
+                  Seluruh pengajuan formulir customer dari E-Form universal, dokumen identitas, dan konfigurasi paket internet tersimpan langsung di database Supabase.
                 </p>
-                <div className="grid grid-cols-3 gap-2.5 text-center">
+                <div className="grid grid-cols-2 gap-2.5 text-center">
                   <div className="p-3 rounded-lg bg-[#F7F8FA] border border-[#E8E8E8]">
                     <div className="text-lg font-bold text-[#F36B21] tabular-nums">
                       {allRegistrations.length}
                     </div>
                     <div className="text-[11px] text-slate-500">Customer Terdaftar</div>
-                  </div>
-                  <div className="p-3 rounded-lg bg-[#F7F8FA] border border-[#E8E8E8]">
-                    <div className="text-lg font-bold text-[#202124] tabular-nums">
-                      {allLinks.length}
-                    </div>
-                    <div className="text-[11px] text-slate-500">Link Registrasi</div>
                   </div>
                   <div className="p-3 rounded-lg bg-[#F7F8FA] border border-[#E8E8E8]">
                     <div className="text-lg font-bold text-[#269B63] tabular-nums">

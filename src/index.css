@@ -314,6 +314,10 @@ html.ui-modern tr:last-child td {
   font-family: 'Fredoka', 'Patrick Hand', sans-serif;
 }
 
+.font-ereg {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
 .text-pos-green {
   color: #ea580c;
   text-shadow: none !important;

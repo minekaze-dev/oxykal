@@ -13,6 +13,7 @@ import {
   Maximize2,
   Minimize2,
   Radio,
+  LayoutDashboard,
 } from 'lucide-react';
 import tabletWallpaper from '../assets/images/tablet_home_wallpaper_1796777752319.jpg';
 import { TabletWeatherWidget } from './TabletWeatherWidget';
@@ -20,6 +21,7 @@ import { TabletWeatherWidget } from './TabletWeatherWidget';
 interface TabletHomeScreenProps {
   darkMode: boolean;
   onToggleDarkMode: () => void;
+  onOpenCockpit: () => void;
   onOpenCalculator: () => void;
   onOpenMedia: () => void;
   onOpenFat: () => void;
@@ -177,9 +179,37 @@ const FatOxyliteAppIcon: React.FC<{ size?: 'lg' | 'dock' | 'dock-lg' }> = ({ siz
   );
 };
 
+/** Custom Oxygen Registration Cockpit Dashboard app icon (shown before Kalkulator Rev in Admin Mode) */
+const RegistrationCockpitAppIcon: React.FC<{ size?: 'lg' | 'dock' | 'dock-lg' }> = ({
+  size = 'lg',
+}) => {
+  const boxClass =
+    size === 'dock'
+      ? 'w-12 h-12 sm:w-14 sm:h-14 rounded-2xl'
+      : size === 'dock-lg'
+        ? 'w-16 h-16 sm:w-[74px] sm:h-[74px] rounded-[22px]'
+        : 'w-20 h-20 sm:w-24 sm:h-24 rounded-[24px]';
+  const iconClass =
+    size === 'dock'
+      ? 'w-6 h-6 sm:w-7 sm:h-7 text-white drop-shadow-sm'
+      : size === 'dock-lg'
+        ? 'w-8 h-8 sm:w-9 sm:h-9 text-white drop-shadow-sm'
+        : 'w-10 h-10 sm:w-11 sm:h-11 text-white drop-shadow-sm';
+
+  return (
+    <div
+      className={`relative flex items-center justify-center bg-gradient-to-br from-[#F36B21] via-orange-600 to-amber-700 shadow-lg ring-1 ring-white/35 overflow-hidden transition-all duration-200 ${boxClass}`}
+    >
+      <div className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent pointer-events-none" />
+      <LayoutDashboard className={`${iconClass} relative z-10`} />
+    </div>
+  );
+};
+
 export const TabletHomeScreen: React.FC<TabletHomeScreenProps> = ({
   darkMode,
   onToggleDarkMode,
+  onOpenCockpit,
   onOpenCalculator,
   onOpenMedia,
   onOpenFat,
@@ -354,6 +384,34 @@ export const TabletHomeScreen: React.FC<TabletHomeScreenProps> = ({
               : 'gap-5 px-6 py-2.5 rounded-[28px]'
           }`}
         >
+          {/* Admin-only Dock App BEFORE Kalkulator Rev: Oxygen Registration Cockpit */}
+          {isAdmin && (
+            <>
+              <button
+                type="button"
+                onClick={onOpenCockpit}
+                className={`group relative flex flex-col items-center transition-transform hover:-translate-y-1 active:scale-95 cursor-pointer rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${
+                  isFullScreen ? 'gap-1.5' : 'gap-1'
+                }`}
+                title="Buka Dashboard E-Registration Cockpit"
+              >
+                <RegistrationCockpitAppIcon size={isFullScreen ? 'dock-lg' : 'dock'} />
+                <span
+                  className={`font-semibold text-white/95 whitespace-nowrap ${
+                    isFullScreen ? 'text-xs' : 'text-[10px]'
+                  }`}
+                >
+                  Dashboard
+                </span>
+              </button>
+
+              <div
+                className={`w-px bg-white/15 transition-all ${isFullScreen ? 'h-12' : 'h-9'}`}
+                aria-hidden="true"
+              />
+            </>
+          )}
+
           {/* Left Dock App: Kalkulator Revenue */}
           <button
             type="button"

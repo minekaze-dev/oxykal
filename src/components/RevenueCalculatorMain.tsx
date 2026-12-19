@@ -32,6 +32,7 @@ import {
   Settings,
   X,
   Radio,
+  LayoutDashboard,
 } from 'lucide-react';
 import { BillingPeriod, ISPPackage } from '../types/customer';
 import { MASTER_PACKAGES } from '../data/packages';
@@ -43,6 +44,7 @@ import { TabletHomeScreen } from './TabletHomeScreen';
 import { AdminLoginModal } from './AdminLoginModal';
 import { MediaHub } from './MediaHub';
 import { FatOxyliteView } from './FatOxyliteView';
+import { OxygenCockpit } from './eregistration/OxygenCockpit';
 
 export interface SelectedItem {
   id: string;
@@ -58,6 +60,11 @@ export interface SelectedItem {
 interface RevenueCalculatorMainProps {
   darkMode: boolean;
   onToggleDarkMode: () => void;
+  isAdmin: boolean;
+  adminUser: string | null;
+  onAdminLoginSuccess: (userId: string) => void;
+  onAdminLogout: () => void;
+  onOpenCockpit: (subPath?: string) => void;
 }
 
 const PERIOD_OPTIONS: BillingPeriod[] = ['Bulanan', '3 Bulan', '6 Bulan', 'Tahunan'];
@@ -66,10 +73,12 @@ const CATEGORIES = ['Semua', 'Reguler', 'SMT', 'Plus TV', 'Oxylite Nov', 'Promo 
 export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
   darkMode,
   onToggleDarkMode,
+  isAdmin,
+  adminUser,
+  onAdminLoginSuccess,
+  onAdminLogout,
+  onOpenCockpit,
 }) => {
-  // Admin mode state (kept in React memory; guests start directly on Home Screen)
-  const [isAdmin, setIsAdmin] = useState<boolean>(false);
-  const [adminUser, setAdminUser] = useState<string | null>(null);
   const [showAdminModal, setShowAdminModal] = useState<boolean>(false);
   const [showMobileSettings, setShowMobileSettings] = useState<boolean>(false);
 
@@ -82,9 +91,37 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
     }
   }, []);
 
-  // Navigation View Mode: 'home' (Tablet Home Screen) | 'calculator' | 'media' | 'fat'
-  const [viewMode, setViewMode] = useState<'home' | 'calculator' | 'media' | 'fat'>('home');
+  // Navigation View Mode: 'home' (Tablet Home Screen) | 'cockpit' | 'calculator' | 'media' | 'fat'
+  const [viewMode, setViewMode] = useState<'home' | 'cockpit' | 'calculator' | 'media' | 'fat'>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('view') === 'cockpit' && isAdmin) {
+        return 'cockpit';
+      }
+    } catch {
+      // ignore URL parsing error
+    }
+    return 'home';
+  });
   const [mediaCount, setMediaCount] = useState<number>(0);
+
+  // Clean up optional ?view=cockpit query param after mounting and guard admin logout
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.has('view')) {
+        window.history.replaceState({}, '', '/');
+      }
+    } catch {
+      // ignore history errors
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isAdmin && viewMode === 'cockpit') {
+      setViewMode('home');
+    }
+  }, [isAdmin, viewMode]);
 
   // Full Screen Web Mode (hides virtual tablet chassis & bezels completely)
   const [isFullScreen, setIsFullScreen] = useState<boolean>(() => {
@@ -702,13 +739,11 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
           adminUser={adminUser}
           onClose={() => setShowAdminModal(false)}
           onLoginSuccess={(matchedUser) => {
-            setIsAdmin(true);
-            setAdminUser(matchedUser);
+            onAdminLoginSuccess(matchedUser);
             setShowAdminModal(false);
           }}
           onLogout={() => {
-            setIsAdmin(false);
-            setAdminUser(null);
+            onAdminLogout();
           }}
         />
 
@@ -716,6 +751,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
           <TabletHomeScreen
             darkMode={darkMode}
             onToggleDarkMode={onToggleDarkMode}
+            onOpenCockpit={() => setViewMode('cockpit')}
             onOpenCalculator={() => setViewMode('calculator')}
             onOpenMedia={() => setViewMode('media')}
             onOpenFat={() => setViewMode('fat')}
@@ -726,6 +762,16 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
             mediaCount={mediaCount}
             isFullScreen={isFullScreen}
             onToggleFullScreen={() => setIsFullScreen((prev) => !prev)}
+          />
+        ) : viewMode === 'cockpit' ? (
+          <OxygenCockpit
+            embeddedInTablet
+            isFullScreen={isFullScreen}
+            isTabletAdmin={isAdmin}
+            tabletAdminUser={adminUser}
+            onGoHome={() => setViewMode('home')}
+            onOpenFullscreen={(path) => onOpenCockpit(path)}
+            onReturnToTablet={() => setViewMode('home')}
           />
         ) : viewMode === 'media' ? (
           <MediaHub
@@ -1482,7 +1528,7 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
           </div>
         )}
 
-        {/* PERSISTENT MOBILE BOTTOM NAVBAR (Kalkulator, Media, FAT, Settings, Home) */}
+        {/* PERSISTENT MOBILE BOTTOM NAVBAR */}
         <nav
           aria-label="Navigasi Utama Mobile"
           className={`sm:hidden relative z-50 shrink-0 w-full border-t backdrop-blur-2xl px-1 pt-1 pb-[max(0.4rem,env(safe-area-inset-bottom))] transition-colors ${
@@ -1491,7 +1537,33 @@ export const RevenueCalculatorMain: React.FC<RevenueCalculatorMainProps> = ({
               : 'border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 text-slate-700 dark:text-white'
           }`}
         >
-          <div className="grid grid-cols-5 items-center max-w-md mx-auto gap-0.5">
+          <div className={`grid items-center max-w-md mx-auto gap-0.5 ${isAdmin ? 'grid-cols-6' : 'grid-cols-5'}`}>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMobileSettings(false);
+                  setViewMode('cockpit');
+                }}
+                aria-current={viewMode === 'cockpit' ? 'page' : undefined}
+                className={`min-h-[46px] flex flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1 active:scale-95 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400/70 ${
+                  viewMode === 'cockpit'
+                    ? 'bg-orange-500/15 text-[#F36B21] dark:text-orange-300'
+                    : viewMode === 'home'
+                      ? 'text-white/90 hover:text-white active:bg-white/10'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white active:bg-slate-100 dark:active:bg-white/10'
+                }`}
+                aria-label="Buka Dashboard E-Registration"
+              >
+                <LayoutDashboard
+                  className="w-[18px] h-[18px] min-[375px]:w-[20px] min-[375px]:h-[20px] text-[#F36B21]"
+                  strokeWidth={viewMode === 'cockpit' ? 2.2 : 2}
+                />
+                <span className="text-[10px] font-semibold tracking-tight leading-none whitespace-nowrap">
+                  Dashboard
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

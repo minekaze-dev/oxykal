@@ -9,6 +9,7 @@ import {
   ExternalLink,
   FilePlus2,
   FileText,
+  HelpCircle,
   Info,
   Loader2,
   Lock,
@@ -46,7 +47,7 @@ const CONSENT_TEXT =
   'Dengan mengisi formulir ini, maka Anda menyatakan telah membaca, memahami, dan menyetujui seluruh syarat dan ketentuan yang berlaku. Terima kasih.';
 
 export const CustomerRegistrationPage: React.FC = () => {
-  // Alur Pendaftaran collapsed by default
+  // Alur Pendaftaran collapsed by default on mobile
   const [isFlowOpen, setIsFlowOpen] = useState<boolean>(false);
 
   // 1. Sudah dibantu sales lain?
@@ -301,7 +302,9 @@ export const CustomerRegistrationPage: React.FC = () => {
       setSubmitError(
         'Mohon lengkapi seluruh kolom wajib, unggah dokumen, isi link Google Maps, dan centang persetujuan.'
       );
-      formTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        formTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
       return;
     }
 
@@ -350,7 +353,9 @@ export const CustomerRegistrationPage: React.FC = () => {
     if (result.success === false) {
       setShowConfirmModal(false);
       setSubmitError(result.error);
-      formTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        formTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
       return;
     }
 
@@ -409,13 +414,13 @@ export const CustomerRegistrationPage: React.FC = () => {
   // ---------- SUCCESS VIEW ----------
   if (submittedRecord) {
     return (
-      <div className="min-h-dvh bg-[#F7F8FA] text-[#202124] font-ereg py-6 px-4">
+      <div className="min-h-dvh bg-[#F7F8FA] text-[#202124] font-ereg py-6 px-4 lg:flex lg:items-center lg:justify-center">
         <div className="w-full max-w-[650px] mx-auto bg-white border border-[#E8E8E8] rounded-xl p-6 sm:p-8 space-y-6 shadow-xs">
           <div className="flex items-center justify-between border-b border-[#E8E8E8] pb-4">
             <img
               src="/assets/oxygen-logo.png"
               alt="Oxygen.id Net for life"
-              className="h-9 sm:h-10 w-auto object-contain shrink-0"
+              className="h-10 sm:h-11 lg:h-12 w-auto object-contain shrink-0"
             />
             <span className="text-xs font-mono font-bold text-[#202124] tabular-nums">
               {submittedRecord.registrationNumber}
@@ -498,904 +503,1062 @@ export const CustomerRegistrationPage: React.FC = () => {
   }
 
   // ---------- MAIN UNIVERSAL E-FORM ----------
+  // Mobile (< lg): Identical vertical single-column layout (max-w-[650px]).
+  // Desktop (lg+): Full left-to-right 3-column single-viewport layout with zero page scroll.
   return (
-    <div className="min-h-dvh bg-[#F7F8FA] text-[#202124] font-ereg pb-12">
-      {/* Compact Sticky Header */}
-      <header className="bg-white border-b border-[#E8E8E8] sticky top-0 z-30">
-        <div className="max-w-[650px] mx-auto px-4 py-2.5 flex items-center justify-between gap-2">
+    <div className="min-h-dvh bg-[#F7F8FA] text-[#202124] font-ereg pb-12 lg:h-dvh lg:overflow-hidden lg:pb-0 lg:flex lg:flex-col">
+      {/* Sticky Header */}
+      <header className="bg-white border-b border-[#E8E8E8] sticky top-0 z-30 lg:shrink-0">
+        <div className="max-w-[650px] lg:max-w-none mx-auto px-4 lg:px-6 py-2.5 lg:py-3 flex items-center justify-between gap-4">
           <img
             src="/assets/oxygen-logo.png"
             alt="Oxygen.id Net for life"
-            className="h-9 sm:h-10 w-auto object-contain shrink-0"
+            className="h-10 sm:h-11 lg:h-12 w-auto object-contain shrink-0"
           />
-          <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#269B63] bg-emerald-50 border border-emerald-200/70 px-2.5 py-1 rounded-md whitespace-nowrap">
-            <Lock className="w-3 h-3" />
-            <span>Formulir Resmi</span>
+
+          <div className="flex items-center gap-4 shrink-0">
+            <div className="hidden lg:flex items-center gap-2 text-[13px] text-slate-600 font-medium">
+              <span>E-Form Registrasi Berlangganan</span>
+              <span aria-hidden="true" className="text-slate-300">·</span>
+              <span
+                className={`tabular-nums font-semibold ${
+                  isFormComplete ? 'text-[#269B63]' : 'text-[#F36B21]'
+                }`}
+              >
+                {isFormComplete ? 'Semua data wajib lengkap' : `${missingCount} kolom wajib belum lengkap`}
+              </span>
+            </div>
+
+            <div className="inline-flex items-center gap-1.5 text-[11px] lg:text-xs font-medium text-[#269B63] bg-emerald-50 border border-emerald-200/70 px-2.5 lg:px-3 py-1 lg:py-1.5 rounded-md whitespace-nowrap">
+              <Lock className="w-3 h-3 lg:w-3.5 lg:h-3.5" />
+              <span>Formulir Resmi</span>
+            </div>
           </div>
         </div>
       </header>
 
-      <main ref={formTopRef} className="max-w-[650px] mx-auto px-4 pt-5 space-y-4">
-        {/* 1. PERNYATAAN DAN ALUR PENDAFTARAN (Collapsible, default collapsed) */}
-        <section className="bg-white border border-[#E8E8E8] rounded-xl overflow-hidden shadow-2xs">
-          <button
-            type="button"
-            aria-expanded={isFlowOpen}
-            onClick={() => setIsFlowOpen((prev) => !prev)}
-            className="w-full bg-[#F36B21] hover:bg-[#e8621a] transition-colors px-5 py-3.5 text-white flex items-center justify-between gap-3 text-left cursor-pointer"
-          >
-            <div className="flex items-start gap-2.5 min-w-0">
-              <ClipboardCheck className="w-5 h-5 shrink-0 mt-0.5" />
-              <h1 className="text-sm sm:text-[15px] font-bold tracking-tight leading-snug">
-                MOHON DIBACA DAN DIPAHAMI ALUR PENDAFTARAN OXYGEN
+      <main
+        ref={formTopRef}
+        className="max-w-[650px] mx-auto px-4 pt-5 space-y-4 lg:max-w-none lg:w-full lg:flex-1 lg:min-h-0 lg:px-5 lg:py-3.5 lg:space-y-0 lg:grid lg:grid-cols-12 lg:gap-4 lg:items-stretch"
+      >
+        {/* LEFT COLUMN (Desktop: Petunjuk, Alur Pendaftaran & Syarat Ketentuan | Mobile: Stacked top cards) */}
+        <div className="space-y-4 lg:col-span-3 lg:flex lg:flex-col lg:gap-3 lg:space-y-0 lg:min-h-0 lg:overflow-y-auto">
+          {/* 1. PERNYATAAN DAN ALUR PENDAFTARAN (Mobile: collapsed by default | Desktop: always visible) */}
+          <section className="bg-white border border-[#E8E8E8] rounded-xl overflow-hidden shadow-2xs lg:shrink-0">
+            {/* Mobile collapsible trigger */}
+            <button
+              type="button"
+              aria-expanded={isFlowOpen}
+              onClick={() => setIsFlowOpen((prev) => !prev)}
+              className="w-full bg-[#F36B21] hover:bg-[#e8621a] transition-colors px-5 py-3.5 text-white flex items-center justify-between gap-3 text-left cursor-pointer lg:hidden"
+            >
+              <div className="flex items-start gap-2.5 min-w-0">
+                <ClipboardCheck className="w-5 h-5 shrink-0 mt-0.5" />
+                <h1 className="text-sm sm:text-[15px] font-bold tracking-tight leading-snug">
+                  MOHON DIBACA DAN DIPAHAMI ALUR PENDAFTARAN OXYGEN
+                </h1>
+              </div>
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold bg-white/15 px-2.5 py-1 rounded-md shrink-0">
+                <span className="hidden sm:inline">{isFlowOpen ? 'Tutup' : 'Lihat Alur'}</span>
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform duration-200 ${
+                    isFlowOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </span>
+            </button>
+
+            {/* Desktop static header */}
+            <div className="hidden lg:flex bg-[#F36B21] px-3.5 py-2.5 text-white items-center gap-2">
+              <ClipboardCheck className="w-4 h-4 shrink-0" />
+              <h1 className="text-xs font-bold tracking-tight leading-snug">
+                ALUR PENDAFTARAN OXYGEN
               </h1>
             </div>
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold bg-white/15 px-2.5 py-1 rounded-md shrink-0">
-              <span className="hidden sm:inline">{isFlowOpen ? 'Tutup' : 'Lihat Alur'}</span>
-              <ChevronDown
-                className={`w-4 h-4 transition-transform duration-200 ${
-                  isFlowOpen ? 'rotate-180' : ''
-                }`}
-              />
-            </span>
-          </button>
 
-          {isFlowOpen && (
-            <div className="p-5 space-y-3 border-t border-[#E8E8E8]">
-              <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            <div
+              className={`p-5 space-y-3 border-t border-[#E8E8E8] lg:block lg:p-3 lg:space-y-1.5 ${
+                isFlowOpen ? 'block' : 'hidden'
+              }`}
+            >
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-500 lg:hidden">
                 Alur Pendaftaran:
               </div>
-              <ol className="space-y-2">
+              <ol className="space-y-2 lg:space-y-1.5">
                 {REGISTRATION_STEPS.map((stepText, idx) => (
                   <li
                     key={stepText}
-                    className="flex items-start gap-3 p-2.5 rounded-lg bg-[#F7F8FA] border border-[#E8E8E8]"
+                    className="flex items-start gap-3 lg:gap-2 p-2.5 lg:p-1.5 rounded-lg bg-[#F7F8FA] border border-[#E8E8E8]"
                   >
-                    <span className="w-6 h-6 rounded-md bg-[#F36B21] text-white text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">
+                    <span className="w-6 h-6 lg:w-5 lg:h-5 rounded-md bg-[#F36B21] text-white text-xs lg:text-[11px] font-bold flex items-center justify-center shrink-0 tabular-nums">
                       {idx + 1}
                     </span>
-                    <span className="text-sm font-semibold text-[#202124] pt-0.5 leading-snug">
+                    <span className="text-sm lg:text-xs font-semibold text-[#202124] pt-0.5 lg:pt-0 leading-snug">
                       {stepText}
                     </span>
                   </li>
                 ))}
               </ol>
             </div>
-          )}
-        </section>
+          </section>
 
-        {/* 2. SYARAT DAN KETENTUAN */}
-        <section className="bg-amber-50/75 border-2 border-[#F36B21]/45 rounded-xl p-5 space-y-3.5">
-          <div className="flex items-center gap-2 text-[#C84E0E]">
-            <AlertTriangle className="w-5 h-5 shrink-0" />
-            <h2 className="text-sm sm:text-[15px] font-bold tracking-tight uppercase">
-              SYARAT DAN KETENTUAN
-            </h2>
-          </div>
-
-          <div className="space-y-2.5 text-xs sm:text-[13px] font-semibold text-[#202124] leading-relaxed">
-            <div className="p-3.5 rounded-lg bg-white border border-orange-200 flex items-start gap-2.5">
-              <span className="font-bold text-[#F36B21] shrink-0 tabular-nums">1.</span>
-              <p>
-                MINIMAL BERLANGGANAN 1 TAHUN ATAU DIKENAKAN DENDA Rp500.000 JIKA BERHENTI BERLANGGANAN SEBELUM 1 TAHUN TANPA MELAPORKAN TERLEBIH DAHULU KEPADA CS OXYGEN.
-              </p>
+          {/* 2. SYARAT DAN KETENTUAN */}
+          <section className="bg-amber-50/75 border-2 border-[#F36B21]/45 rounded-xl p-5 lg:p-3.5 space-y-3.5 lg:space-y-2 lg:shrink-0">
+            <div className="flex items-center gap-2 text-[#C84E0E]">
+              <AlertTriangle className="w-5 h-5 lg:w-4 lg:h-4 shrink-0" />
+              <h2 className="text-sm sm:text-[15px] lg:text-xs font-bold tracking-tight uppercase">
+                SYARAT DAN KETENTUAN
+              </h2>
             </div>
-            <div className="p-3.5 rounded-lg bg-white border border-emerald-200 flex items-start gap-2.5">
-              <span className="font-bold text-[#269B63] shrink-0 tabular-nums">2.</span>
-              <p>
-                JIKA PADA HARI PEMASANGAN TERJADI KENDALA SEHINGGA INTERNET TIDAK DAPAT TERPASANG ATAU MEMINTA PEMBATALAN (CANCEL), MAKA DANA YANG TELAH DIBAYARKAN AKAN DI-REFUND 100% TANPA POTONGAN, MAKSIMAL 14 HARI KERJA.
-              </p>
-            </div>
-          </div>
-        </section>
 
-        {/* TOP SUBMISSION / VALIDATION ERROR */}
+            <div className="space-y-2.5 lg:space-y-2 text-xs sm:text-[13px] lg:text-[11px] font-semibold text-[#202124] leading-relaxed lg:leading-snug">
+              <div className="p-3.5 lg:p-2.5 rounded-lg bg-white border border-orange-200 flex items-start gap-2.5 lg:gap-2">
+                <span className="font-bold text-[#F36B21] shrink-0 tabular-nums">1.</span>
+                <p>
+                  MINIMAL BERLANGGANAN 1 TAHUN ATAU DIKENAKAN DENDA Rp500.000 JIKA BERHENTI BERLANGGANAN SEBELUM 1 TAHUN TANPA MELAPORKAN TERLEBIH DAHULU KEPADA CS OXYGEN.
+                </p>
+              </div>
+              <div className="p-3.5 lg:p-2.5 rounded-lg bg-white border border-emerald-200 flex items-start gap-2.5 lg:gap-2">
+                <span className="font-bold text-[#269B63] shrink-0 tabular-nums">2.</span>
+                <p>
+                  JIKA PADA HARI PEMASANGAN TERJADI KENDALA SEHINGGA INTERNET TIDAK DAPAT TERPASANG ATAU MEMINTA PEMBATALAN (CANCEL), MAKA DANA YANG TELAH DIBAYARKAN AKAN DI-REFUND 100% TANPA POTONGAN, MAKSIMAL 14 HARI KERJA.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* PETUNJUK PENGISIAN (Desktop Helper Panel) */}
+          <section className="hidden lg:flex lg:flex-col lg:flex-1 bg-white border border-[#E8E8E8] rounded-xl p-3.5 space-y-2">
+            <div className="flex items-center gap-2 text-[#202124] border-b border-[#E8E8E8] pb-2">
+              <HelpCircle className="w-4 h-4 text-[#F36B21] shrink-0" />
+              <h2 className="text-xs font-bold tracking-tight uppercase">
+                PETUNJUK PENGISIAN
+              </h2>
+            </div>
+
+            <ul className="space-y-2 text-[11.5px] text-slate-600 leading-snug">
+              <li className="flex items-start gap-2">
+                <span className="font-bold text-[#F36B21] tabular-nums shrink-0">•</span>
+                <span>
+                  <strong className="text-[#202124]">Tanda (*):</strong> Kolom bertanda bintang merah wajib diisi sebelum formulir dapat dikirim.
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="font-bold text-[#F36B21] tabular-nums shrink-0">•</span>
+                <span>
+                  <strong className="text-[#202124]">Nomor HP:</strong> Nomor HP 2 harus aktif WhatsApp. Jika hanya ada 1 nomor, isi kedua kolom dengan nomor yang sama.
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="font-bold text-[#F36B21] tabular-nums shrink-0">•</span>
+                <span>
+                  <strong className="text-[#202124]">Alamat:</strong> Hanya <em>Nama jalan & nomor rumah</em> yang wajib; RT/RW hingga Kode pos bersifat opsional.
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="font-bold text-[#F36B21] tabular-nums shrink-0">•</span>
+                <span>
+                  <strong className="text-[#202124]">Dokumen & Maps:</strong> Foto KTP/SIM (maks 5 MB) & link Google Maps wajib; Foto rumah tampak depan opsional.
+                </span>
+              </li>
+            </ul>
+          </section>
+        </div>
+
+        {/* MOBILE TOP SUBMISSION / VALIDATION ERROR */}
         {submitError && (
           <div
             role="alert"
-            className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm flex items-start gap-2.5"
+            className="lg:hidden p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm flex items-start gap-2.5"
           >
             <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
             <span>{submitError}</span>
           </div>
         )}
 
-        {/* 3. FORMULIR DATA PELANGGAN */}
-        <form onSubmit={handleOpenConfirmModal} noValidate className="space-y-4">
-          <div className="bg-white border border-[#E8E8E8] rounded-xl p-5 sm:p-6 space-y-5">
-            <div className="border-b border-[#E8E8E8] pb-3.5 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <div className="text-[11px] font-bold tracking-wider text-[#F36B21] uppercase">
-                  OXYGEN.ID · FORMULIR ONLINE
+        {/* RIGHT 9-COL DESKTOP FORM WORKSPACE (Mobile: standard single-column form) */}
+        <form
+          onSubmit={handleOpenConfirmModal}
+          noValidate
+          className="space-y-4 lg:col-span-9 lg:space-y-0 lg:grid lg:grid-cols-9 lg:gap-4 lg:min-h-0 lg:h-full lg:items-stretch"
+        >
+          {/* MIDDLE COLUMN: DATA CALON PELANGGAN (Items 1–10) */}
+          <div className="bg-white border border-[#E8E8E8] rounded-xl p-5 sm:p-6 space-y-5 lg:col-span-5 lg:p-4 lg:space-y-2.5 lg:min-h-0 lg:overflow-y-auto lg:flex lg:flex-col lg:justify-between">
+            <div className="space-y-5 lg:space-y-2.5">
+              <div className="border-b border-[#E8E8E8] pb-3.5 lg:pb-2 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-[11px] lg:text-[10px] font-bold tracking-wider text-[#F36B21] uppercase">
+                    OXYGEN.ID · FORMULIR ONLINE
+                  </div>
+                  <h2 className="text-base sm:text-lg lg:text-sm font-bold text-[#202124] mt-0.5">
+                    EFORM REGISTRASI BERLANGGANAN OXYGEN
+                  </h2>
                 </div>
-                <h2 className="text-base sm:text-lg font-bold text-[#202124] mt-0.5">
-                  EFORM REGISTRASI BERLANGGANAN OXYGEN
-                </h2>
+                <span className="text-[11px] font-medium text-slate-500">
+                  <span className="text-rose-500">*</span> Wajib diisi
+                </span>
               </div>
-              <span className="text-[11px] font-medium text-slate-500">
-                <span className="text-rose-500">*</span> Wajib diisi
-              </span>
-            </div>
 
-            {/* 1. Dibantu sales lain? */}
-            <div className="space-y-2.5">
-              <label className="block text-sm font-semibold text-[#202124]">
-                1. Apakah sebelumnya sudah dibantu registrasi oleh sales lain?{' '}
-                <span className="text-rose-500">*</span>
-              </label>
-              <div className="grid grid-cols-2 gap-2.5">
-                {(['Belum', 'Sudah'] as YesNoChoice[]).map((choice) => (
-                  <button
-                    key={choice}
-                    type="button"
-                    onClick={() => setPreviousSalesStatus(choice)}
-                    className={`min-h-[42px] px-4 py-2 rounded-lg border text-sm font-semibold transition-colors cursor-pointer ${
-                      previousSalesStatus === choice
-                        ? 'bg-orange-50 border-[#F36B21] text-[#C84E0E]'
-                        : 'bg-white border-[#E8E8E8] text-slate-700 hover:bg-[#F7F8FA]'
+              {/* 1. Dibantu sales lain? */}
+              <div className="space-y-2.5 lg:space-y-1.5">
+                <label className="block text-sm lg:text-xs font-semibold text-[#202124]">
+                  1. Apakah sebelumnya sudah dibantu registrasi oleh sales lain?{' '}
+                  <span className="text-rose-500">*</span>
+                </label>
+                <div className="grid grid-cols-2 gap-2.5 lg:gap-2">
+                  {(['Belum', 'Sudah'] as YesNoChoice[]).map((choice) => (
+                    <button
+                      key={choice}
+                      type="button"
+                      onClick={() => setPreviousSalesStatus(choice)}
+                      className={`min-h-[42px] lg:min-h-[34px] px-4 py-2 lg:py-1 rounded-lg border text-sm lg:text-xs font-semibold transition-colors cursor-pointer ${
+                        previousSalesStatus === choice
+                          ? 'bg-orange-50 border-[#F36B21] text-[#C84E0E]'
+                          : 'bg-white border-[#E8E8E8] text-slate-700 hover:bg-[#F7F8FA]'
+                      }`}
+                    >
+                      {choice}
+                    </button>
+                  ))}
+                </div>
+
+                {previousSalesStatus === 'Sudah' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 lg:gap-2 pt-1 lg:pt-0">
+                    <div className="space-y-1">
+                      <label className="block text-xs lg:text-[11px] font-medium text-slate-700">
+                        Nama sales sebelumnya (opsional)
+                      </label>
+                      <input
+                        type="text"
+                        value={previousSalesName}
+                        onChange={(e) => setPreviousSalesName(e.target.value)}
+                        placeholder="Contoh: Budi"
+                        className="w-full min-h-[42px] lg:min-h-[34px] px-3 py-2 lg:py-1 rounded-lg border border-[#E8E8E8] bg-[#F7F8FA] text-sm lg:text-xs focus:bg-white focus:outline-none focus:border-[#F36B21]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block text-xs lg:text-[11px] font-medium text-slate-700">
+                        Keterangan (opsional)
+                      </label>
+                      <input
+                        type="text"
+                        value={previousSalesNote}
+                        onChange={(e) => setPreviousSalesNote(e.target.value)}
+                        placeholder="Keterangan singkat"
+                        className="w-full min-h-[42px] lg:min-h-[34px] px-3 py-2 lg:py-1 rounded-lg border border-[#E8E8E8] bg-[#F7F8FA] text-sm lg:text-xs focus:bg-white focus:outline-none focus:border-[#F36B21]"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* 2 & 7. Nama KTP + NIK KTP (side-by-side on desktop) */}
+              <div className="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-2.5">
+                {/* 2. Nama lengkap sesuai KTP */}
+                <div className="space-y-1">
+                  <label htmlFor="eform-name" className="block text-xs font-semibold text-slate-700">
+                    2. Nama lengkap sesuai KTP <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    id="eform-name"
+                    type="text"
+                    value={customerName}
+                    onBlur={() => markTouched('customerName')}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="Masukkan nama lengkap sesuai KTP"
+                    className={`w-full min-h-[44px] lg:min-h-[36px] px-3.5 lg:px-3 py-2 lg:py-1.5 rounded-lg border bg-white text-sm lg:text-xs focus:outline-none focus:border-[#F36B21] ${
+                      getFieldError('customerName') ? 'border-rose-400' : 'border-[#E8E8E8]'
                     }`}
-                  >
-                    {choice}
-                  </button>
-                ))}
+                  />
+                  {getFieldError('customerName') && (
+                    <p className="text-xs lg:text-[11px] text-rose-600">{getFieldError('customerName')}</p>
+                  )}
+                </div>
+
+                {/* 7. Nomor KTP (16 digit) — rendered here on desktop right next to Nama KTP; mobile uses normal position below */}
+                <div className="hidden lg:block space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="eform-ktp-desktop" className="block text-xs font-semibold text-slate-700">
+                      7. Nomor KTP (16 digit) <span className="text-rose-500">*</span>
+                    </label>
+                    <span
+                      className={`text-[11px] tabular-nums font-semibold ${
+                        ktpNumber.length === 16 ? 'text-[#269B63]' : 'text-slate-500'
+                      }`}
+                    >
+                      {ktpNumber.length}/16
+                    </span>
+                  </div>
+                  <input
+                    id="eform-ktp-desktop"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={16}
+                    value={ktpNumber}
+                    onBlur={() => markTouched('ktpNumber')}
+                    onChange={(e) => setKtpNumber(e.target.value.replace(/\D/g, '').slice(0, 16))}
+                    placeholder="Masukkan tepat 16 digit NIK KTP"
+                    className={`w-full min-h-[36px] px-3 py-1.5 rounded-lg border bg-white text-xs font-mono tabular-nums focus:outline-none focus:border-[#F36B21] ${
+                      getFieldError('ktpNumber') ? 'border-rose-400' : 'border-[#E8E8E8]'
+                    }`}
+                  />
+                  {getFieldError('ktpNumber') && (
+                    <p className="text-[11px] text-rose-600">{getFieldError('ktpNumber')}</p>
+                  )}
+                </div>
               </div>
 
-              {previousSalesStatus === 'Sudah' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              {/* 3 & 4. Tempat Lahir + Tanggal Lahir */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 lg:gap-2.5">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="eform-birthplace"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    3. Tempat lahir <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    id="eform-birthplace"
+                    type="text"
+                    value={birthPlace}
+                    onBlur={() => markTouched('birthPlace')}
+                    onChange={(e) => setBirthPlace(e.target.value)}
+                    placeholder="Contoh: Jakarta"
+                    className={`w-full min-h-[44px] lg:min-h-[36px] px-3.5 lg:px-3 py-2 lg:py-1.5 rounded-lg border bg-white text-sm lg:text-xs focus:outline-none focus:border-[#F36B21] ${
+                      getFieldError('birthPlace') ? 'border-rose-400' : 'border-[#E8E8E8]'
+                    }`}
+                  />
+                  {getFieldError('birthPlace') && (
+                    <p className="text-xs lg:text-[11px] text-rose-600">{getFieldError('birthPlace')}</p>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor="eform-birthdate"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    4. Tanggal lahir <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    id="eform-birthdate"
+                    type="date"
+                    value={birthDate}
+                    onBlur={() => markTouched('birthDate')}
+                    onChange={(e) => setBirthDate(e.target.value)}
+                    className={`w-full min-h-[44px] lg:min-h-[36px] px-3.5 lg:px-3 py-2 lg:py-1.5 rounded-lg border bg-white text-sm lg:text-xs focus:outline-none focus:border-[#F36B21] ${
+                      getFieldError('birthDate') ? 'border-rose-400' : 'border-[#E8E8E8]'
+                    }`}
+                  />
+                  {getFieldError('birthDate') && (
+                    <p className="text-xs lg:text-[11px] text-rose-600">{getFieldError('birthDate')}</p>
+                  )}
+                </div>
+              </div>
+
+              {/* 5. Alamat Lengkap Pemasangan */}
+              <div className="p-4 lg:p-3 rounded-xl bg-[#F7F8FA] border border-[#E8E8E8] space-y-3.5 lg:space-y-2">
+                <div className="text-xs font-bold text-[#202124]">
+                  5. Alamat lengkap pemasangan
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="eform-address" className="block text-xs font-medium text-slate-700">
+                    Nama jalan dan nomor rumah <span className="text-rose-500">*</span>
+                  </label>
+                  <textarea
+                    id="eform-address"
+                    rows={2}
+                    value={address}
+                    onBlur={() => markTouched('address')}
+                    onChange={(e) => setAddress(e.target.value)}
+                    placeholder="Contoh: Jl. Melati Raya No. 12, Blok B2"
+                    className={`w-full px-3.5 lg:px-3 py-2.5 lg:py-1.5 lg:h-[46px] lg:resize-none rounded-lg border bg-white text-sm lg:text-xs focus:outline-none focus:border-[#F36B21] ${
+                      getFieldError('address') ? 'border-rose-400' : 'border-[#E8E8E8]'
+                    }`}
+                  />
+                  {getFieldError('address') && (
+                    <p className="text-xs lg:text-[11px] text-rose-600">{getFieldError('address')}</p>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 lg:gap-2">
                   <div className="space-y-1">
-                    <label className="block text-xs font-medium text-slate-700">
-                      Nama sales sebelumnya (opsional)
-                    </label>
+                    <label className="block text-xs lg:text-[11px] font-medium text-slate-700">RT</label>
                     <input
                       type="text"
-                      value={previousSalesName}
-                      onChange={(e) => setPreviousSalesName(e.target.value)}
-                      placeholder="Contoh: Budi"
-                      className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E8E8E8] bg-[#F7F8FA] text-sm focus:bg-white focus:outline-none focus:border-[#F36B21]"
+                      value={rt}
+                      onChange={(e) => setRt(e.target.value)}
+                      placeholder="001"
+                      className="w-full min-h-[42px] lg:min-h-[34px] px-3 lg:px-2.5 py-2 lg:py-1 rounded-lg border border-[#E8E8E8] bg-white text-sm lg:text-xs tabular-nums focus:outline-none focus:border-[#F36B21]"
                     />
                   </div>
+
                   <div className="space-y-1">
-                    <label className="block text-xs font-medium text-slate-700">
-                      Keterangan (opsional)
-                    </label>
+                    <label className="block text-xs lg:text-[11px] font-medium text-slate-700">RW</label>
                     <input
                       type="text"
-                      value={previousSalesNote}
-                      onChange={(e) => setPreviousSalesNote(e.target.value)}
-                      placeholder="Keterangan singkat"
-                      className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E8E8E8] bg-[#F7F8FA] text-sm focus:bg-white focus:outline-none focus:border-[#F36B21]"
+                      value={rw}
+                      onChange={(e) => setRw(e.target.value)}
+                      placeholder="002"
+                      className="w-full min-h-[42px] lg:min-h-[34px] px-3 lg:px-2.5 py-2 lg:py-1 rounded-lg border border-[#E8E8E8] bg-white text-sm lg:text-xs tabular-nums focus:outline-none focus:border-[#F36B21]"
+                    />
+                  </div>
+
+                  <div className="space-y-1 col-span-2">
+                    <label className="block text-xs lg:text-[11px] font-medium text-slate-700">Kelurahan</label>
+                    <input
+                      type="text"
+                      value={kelurahan}
+                      onChange={(e) => setKelurahan(e.target.value)}
+                      placeholder="Nama Kelurahan"
+                      className="w-full min-h-[42px] lg:min-h-[34px] px-3 lg:px-2.5 py-2 lg:py-1 rounded-lg border border-[#E8E8E8] bg-white text-sm lg:text-xs focus:outline-none focus:border-[#F36B21]"
                     />
                   </div>
                 </div>
-              )}
-            </div>
 
-            {/* 2. Nama lengkap sesuai KTP */}
-            <div className="space-y-1">
-              <label htmlFor="eform-name" className="block text-xs font-semibold text-slate-700">
-                2. Nama lengkap sesuai KTP <span className="text-rose-500">*</span>
-              </label>
-              <input
-                id="eform-name"
-                type="text"
-                value={customerName}
-                onBlur={() => markTouched('customerName')}
-                onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="Masukkan nama lengkap sesuai KTP"
-                className={`w-full min-h-[44px] px-3.5 py-2 rounded-lg border bg-white text-sm focus:outline-none focus:border-[#F36B21] ${
-                  getFieldError('customerName') ? 'border-rose-400' : 'border-[#E8E8E8]'
-                }`}
-              />
-              {getFieldError('customerName') && (
-                <p className="text-xs text-rose-600">{getFieldError('customerName')}</p>
-              )}
-            </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-2">
+                  <div className="space-y-1">
+                    <label className="block text-xs lg:text-[11px] font-medium text-slate-700">Kecamatan</label>
+                    <input
+                      type="text"
+                      value={kecamatan}
+                      onChange={(e) => setKecamatan(e.target.value)}
+                      placeholder="Nama Kecamatan"
+                      className="w-full min-h-[42px] lg:min-h-[34px] px-3 lg:px-2.5 py-2 lg:py-1 rounded-lg border border-[#E8E8E8] bg-white text-sm lg:text-xs focus:outline-none focus:border-[#F36B21]"
+                    />
+                  </div>
 
-            {/* 3 & 4. Tempat Lahir + Tanggal Lahir */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="space-y-1">
+                    <label className="block text-xs lg:text-[11px] font-medium text-slate-700">
+                      Kota / Kabupaten
+                    </label>
+                    <input
+                      type="text"
+                      value={city}
+                      onChange={(e) => setCity(e.target.value)}
+                      placeholder="Nama Kota / Kab"
+                      className="w-full min-h-[42px] lg:min-h-[34px] px-3 lg:px-2.5 py-2 lg:py-1 rounded-lg border border-[#E8E8E8] bg-white text-sm lg:text-xs focus:outline-none focus:border-[#F36B21]"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-xs lg:text-[11px] font-medium text-slate-700">Provinsi</label>
+                    <input
+                      type="text"
+                      value={province}
+                      onChange={(e) => setProvince(e.target.value)}
+                      placeholder="Nama Provinsi"
+                      className="w-full min-h-[42px] lg:min-h-[34px] px-3 lg:px-2.5 py-2 lg:py-1 rounded-lg border border-[#E8E8E8] bg-white text-sm lg:text-xs focus:outline-none focus:border-[#F36B21]"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-xs lg:text-[11px] font-medium text-slate-700">Kode pos</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={10}
+                      value={postalCode}
+                      onChange={(e) => setPostalCode(e.target.value.replace(/\D/g, ''))}
+                      placeholder="12345"
+                      className="w-full min-h-[42px] lg:min-h-[34px] px-3 lg:px-2.5 py-2 lg:py-1 rounded-lg border border-[#E8E8E8] bg-white text-sm lg:text-xs tabular-nums focus:outline-none focus:border-[#F36B21]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 6. Patokan lokasi rumah */}
               <div className="space-y-1">
                 <label
-                  htmlFor="eform-birthplace"
+                  htmlFor="eform-landmark"
                   className="block text-xs font-semibold text-slate-700"
                 >
-                  3. Tempat lahir <span className="text-rose-500">*</span>
+                  6. Patokan lokasi rumah
                 </label>
                 <input
-                  id="eform-birthplace"
+                  id="eform-landmark"
                   type="text"
-                  value={birthPlace}
-                  onBlur={() => markTouched('birthPlace')}
-                  onChange={(e) => setBirthPlace(e.target.value)}
-                  placeholder="Contoh: Jakarta"
-                  className={`w-full min-h-[44px] px-3.5 py-2 rounded-lg border bg-white text-sm focus:outline-none focus:border-[#F36B21] ${
-                    getFieldError('birthPlace') ? 'border-rose-400' : 'border-[#E8E8E8]'
-                  }`}
+                  value={locationLandmark}
+                  onChange={(e) => setLocationLandmark(e.target.value)}
+                  placeholder="Contoh: Pagar hitam sebelah Masjid / depan warung"
+                  className="w-full min-h-[44px] lg:min-h-[36px] px-3.5 lg:px-3 py-2 lg:py-1.5 rounded-lg border border-[#E8E8E8] bg-white text-sm lg:text-xs focus:outline-none focus:border-[#F36B21]"
                 />
-                {getFieldError('birthPlace') && (
-                  <p className="text-xs text-rose-600">{getFieldError('birthPlace')}</p>
-                )}
               </div>
 
-              <div className="space-y-1">
-                <label
-                  htmlFor="eform-birthdate"
-                  className="block text-xs font-semibold text-slate-700"
-                >
-                  4. Tanggal lahir <span className="text-rose-500">*</span>
+              {/* 7. Nomor KTP (16 digit) — Mobile view keeps original exact position */}
+              <div className="space-y-1 lg:hidden">
+                <label htmlFor="eform-ktp" className="block text-xs font-semibold text-slate-700">
+                  7. Nomor KTP (16 digit) <span className="text-rose-500">*</span>
                 </label>
                 <input
-                  id="eform-birthdate"
-                  type="date"
-                  value={birthDate}
-                  onBlur={() => markTouched('birthDate')}
-                  onChange={(e) => setBirthDate(e.target.value)}
+                  id="eform-ktp"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={16}
+                  value={ktpNumber}
+                  onBlur={() => markTouched('ktpNumber')}
+                  onChange={(e) => setKtpNumber(e.target.value.replace(/\D/g, '').slice(0, 16))}
+                  placeholder="Masukkan tepat 16 digit NIK KTP"
+                  className={`w-full min-h-[44px] px-3.5 py-2 rounded-lg border bg-white text-sm font-mono tabular-nums focus:outline-none focus:border-[#F36B21] ${
+                    getFieldError('ktpNumber') ? 'border-rose-400' : 'border-[#E8E8E8]'
+                  }`}
+                />
+                <div className="flex items-center justify-between text-[11px] text-slate-500">
+                  <span>
+                    {getFieldError('ktpNumber') ? (
+                      <span className="text-rose-600">{getFieldError('ktpNumber')}</span>
+                    ) : (
+                      'Harus terdiri dari 16 digit angka'
+                    )}
+                  </span>
+                  <span
+                    className={`tabular-nums font-semibold ${
+                      ktpNumber.length === 16 ? 'text-[#269B63]' : 'text-slate-500'
+                    }`}
+                  >
+                    {ktpNumber.length}/16
+                  </span>
+                </div>
+              </div>
+
+              {/* 8, 9 & 10. Nomor HP 1, Nomor HP 2 (WAJIB AKTIF), & Email (Desktop 3 cols, Mobile stacked) */}
+              <div className="space-y-2 lg:space-y-1.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 lg:gap-2.5">
+                  <div className="space-y-1">
+                    <label htmlFor="eform-hp1" className="block text-xs font-semibold text-slate-700">
+                      8. Nomor HP 1 <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      id="eform-hp1"
+                      type="tel"
+                      inputMode="tel"
+                      value={phone1}
+                      onBlur={() => markTouched('phone1')}
+                      onChange={(e) => setPhone1(e.target.value)}
+                      placeholder="0812xxxxxxxx"
+                      className={`w-full min-h-[44px] lg:min-h-[36px] px-3.5 lg:px-3 py-2 lg:py-1.5 rounded-lg border bg-white text-sm lg:text-xs tabular-nums focus:outline-none focus:border-[#F36B21] ${
+                        getFieldError('phone1') ? 'border-rose-400' : 'border-[#E8E8E8]'
+                      }`}
+                    />
+                    {getFieldError('phone1') && (
+                      <p className="text-xs lg:text-[11px] text-rose-600">{getFieldError('phone1')}</p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="eform-hp2" className="block text-xs font-semibold text-slate-700">
+                      9. Nomor HP 2 (AKTIF) <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      id="eform-hp2"
+                      type="tel"
+                      inputMode="tel"
+                      value={phone2}
+                      onBlur={() => markTouched('phone2')}
+                      onChange={(e) => setPhone2(e.target.value)}
+                      placeholder="0813xxxxxxxx (WA)"
+                      className={`w-full min-h-[44px] lg:min-h-[36px] px-3.5 lg:px-3 py-2 lg:py-1.5 rounded-lg border bg-white text-sm lg:text-xs tabular-nums focus:outline-none focus:border-[#F36B21] ${
+                        getFieldError('phone2') ? 'border-rose-400' : 'border-[#E8E8E8]'
+                      }`}
+                    />
+                    {getFieldError('phone2') && (
+                      <p className="text-xs lg:text-[11px] text-rose-600">{getFieldError('phone2')}</p>
+                    )}
+                  </div>
+
+                  {/* Desktop-only Email in 3rd column */}
+                  <div className="hidden lg:block space-y-1">
+                    <label htmlFor="eform-email-desktop" className="block text-xs font-semibold text-slate-700">
+                      10. Email <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      id="eform-email-desktop"
+                      type="email"
+                      value={email}
+                      onBlur={() => markTouched('email')}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="nama@email.com"
+                      className={`w-full min-h-[36px] px-3 py-1.5 rounded-lg border bg-white text-xs focus:outline-none focus:border-[#F36B21] ${
+                        getFieldError('email') ? 'border-rose-400' : 'border-[#E8E8E8]'
+                      }`}
+                    />
+                    {getFieldError('email') && (
+                      <p className="text-[11px] text-rose-600">{getFieldError('email')}</p>
+                    )}
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-600 bg-[#F7F8FA] border border-[#E8E8E8] rounded-lg px-3 py-2 lg:py-1.5">
+                  Catatan: Jika hanya memiliki 1 nomor HP, isi kedua kolom dengan nomor yang sama.
+                </p>
+              </div>
+
+              {/* 10. Email — Mobile view keeps original exact position */}
+              <div className="space-y-1 lg:hidden">
+                <label htmlFor="eform-email" className="block text-xs font-semibold text-slate-700">
+                  10. Email <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  id="eform-email"
+                  type="email"
+                  value={email}
+                  onBlur={() => markTouched('email')}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="nama@email.com"
                   className={`w-full min-h-[44px] px-3.5 py-2 rounded-lg border bg-white text-sm focus:outline-none focus:border-[#F36B21] ${
-                    getFieldError('birthDate') ? 'border-rose-400' : 'border-[#E8E8E8]'
+                    getFieldError('email') ? 'border-rose-400' : 'border-[#E8E8E8]'
                   }`}
                 />
-                {getFieldError('birthDate') && (
-                  <p className="text-xs text-rose-600">{getFieldError('birthDate')}</p>
+                {getFieldError('email') && (
+                  <p className="text-xs text-rose-600">{getFieldError('email')}</p>
                 )}
               </div>
-            </div>
-
-            {/* 5. Alamat Lengkap Pemasangan */}
-            <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E8E8E8] space-y-3.5">
-              <div className="text-xs font-bold text-[#202124]">
-                5. Alamat lengkap pemasangan
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="eform-address" className="block text-xs font-medium text-slate-700">
-                  Nama jalan dan nomor rumah <span className="text-rose-500">*</span>
-                </label>
-                <textarea
-                  id="eform-address"
-                  rows={2}
-                  value={address}
-                  onBlur={() => markTouched('address')}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder="Contoh: Jl. Melati Raya No. 12, Blok B2"
-                  className={`w-full px-3.5 py-2.5 rounded-lg border bg-white text-sm focus:outline-none focus:border-[#F36B21] ${
-                    getFieldError('address') ? 'border-rose-400' : 'border-[#E8E8E8]'
-                  }`}
-                />
-                {getFieldError('address') && (
-                  <p className="text-xs text-rose-600">{getFieldError('address')}</p>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-700">RT</label>
-                  <input
-                    type="text"
-                    value={rt}
-                    onChange={(e) => setRt(e.target.value)}
-                    placeholder="001"
-                    className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E8E8E8] bg-white text-sm tabular-nums focus:outline-none focus:border-[#F36B21]"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-700">RW</label>
-                  <input
-                    type="text"
-                    value={rw}
-                    onChange={(e) => setRw(e.target.value)}
-                    placeholder="002"
-                    className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E8E8E8] bg-white text-sm tabular-nums focus:outline-none focus:border-[#F36B21]"
-                  />
-                </div>
-
-                <div className="space-y-1 col-span-2">
-                  <label className="block text-xs font-medium text-slate-700">Kelurahan</label>
-                  <input
-                    type="text"
-                    value={kelurahan}
-                    onChange={(e) => setKelurahan(e.target.value)}
-                    placeholder="Nama Kelurahan"
-                    className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E8E8E8] bg-white text-sm focus:outline-none focus:border-[#F36B21]"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-700">Kecamatan</label>
-                  <input
-                    type="text"
-                    value={kecamatan}
-                    onChange={(e) => setKecamatan(e.target.value)}
-                    placeholder="Nama Kecamatan"
-                    className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E8E8E8] bg-white text-sm focus:outline-none focus:border-[#F36B21]"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-700">
-                    Kota / Kabupaten
-                  </label>
-                  <input
-                    type="text"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    placeholder="Nama Kota / Kabupaten"
-                    className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E8E8E8] bg-white text-sm focus:outline-none focus:border-[#F36B21]"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-700">Provinsi</label>
-                  <input
-                    type="text"
-                    value={province}
-                    onChange={(e) => setProvince(e.target.value)}
-                    placeholder="Nama Provinsi"
-                    className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E8E8E8] bg-white text-sm focus:outline-none focus:border-[#F36B21]"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="block text-xs font-medium text-slate-700">Kode pos</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={10}
-                    value={postalCode}
-                    onChange={(e) => setPostalCode(e.target.value.replace(/\D/g, ''))}
-                    placeholder="12345"
-                    className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E8E8E8] bg-white text-sm tabular-nums focus:outline-none focus:border-[#F36B21]"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* 6. Patokan lokasi rumah */}
-            <div className="space-y-1">
-              <label
-                htmlFor="eform-landmark"
-                className="block text-xs font-semibold text-slate-700"
-              >
-                6. Patokan lokasi rumah
-              </label>
-              <input
-                id="eform-landmark"
-                type="text"
-                value={locationLandmark}
-                onChange={(e) => setLocationLandmark(e.target.value)}
-                placeholder="Contoh: Pagar hitam sebelah Masjid / depan warung"
-                className="w-full min-h-[44px] px-3.5 py-2 rounded-lg border border-[#E8E8E8] bg-white text-sm focus:outline-none focus:border-[#F36B21]"
-              />
-            </div>
-
-            {/* 7. Nomor KTP (16 digit) */}
-            <div className="space-y-1">
-              <label htmlFor="eform-ktp" className="block text-xs font-semibold text-slate-700">
-                7. Nomor KTP (16 digit) <span className="text-rose-500">*</span>
-              </label>
-              <input
-                id="eform-ktp"
-                type="text"
-                inputMode="numeric"
-                maxLength={16}
-                value={ktpNumber}
-                onBlur={() => markTouched('ktpNumber')}
-                onChange={(e) => setKtpNumber(e.target.value.replace(/\D/g, '').slice(0, 16))}
-                placeholder="Masukkan tepat 16 digit NIK KTP"
-                className={`w-full min-h-[44px] px-3.5 py-2 rounded-lg border bg-white text-sm font-mono tabular-nums focus:outline-none focus:border-[#F36B21] ${
-                  getFieldError('ktpNumber') ? 'border-rose-400' : 'border-[#E8E8E8]'
-                }`}
-              />
-              <div className="flex items-center justify-between text-[11px] text-slate-500">
-                <span>
-                  {getFieldError('ktpNumber') ? (
-                    <span className="text-rose-600">{getFieldError('ktpNumber')}</span>
-                  ) : (
-                    'Harus terdiri dari 16 digit angka'
-                  )}
-                </span>
-                <span
-                  className={`tabular-nums font-semibold ${
-                    ktpNumber.length === 16 ? 'text-[#269B63]' : 'text-slate-500'
-                  }`}
-                >
-                  {ktpNumber.length}/16
-                </span>
-              </div>
-            </div>
-
-            {/* 8 & 9. Nomor HP 1 & Nomor HP 2 (WAJIB AKTIF) */}
-            <div className="space-y-2">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div className="space-y-1">
-                  <label htmlFor="eform-hp1" className="block text-xs font-semibold text-slate-700">
-                    8. Nomor HP 1 <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    id="eform-hp1"
-                    type="tel"
-                    inputMode="tel"
-                    value={phone1}
-                    onBlur={() => markTouched('phone1')}
-                    onChange={(e) => setPhone1(e.target.value)}
-                    placeholder="0812xxxxxxxx"
-                    className={`w-full min-h-[44px] px-3.5 py-2 rounded-lg border bg-white text-sm tabular-nums focus:outline-none focus:border-[#F36B21] ${
-                      getFieldError('phone1') ? 'border-rose-400' : 'border-[#E8E8E8]'
-                    }`}
-                  />
-                  {getFieldError('phone1') && (
-                    <p className="text-xs text-rose-600">{getFieldError('phone1')}</p>
-                  )}
-                </div>
-
-                <div className="space-y-1">
-                  <label htmlFor="eform-hp2" className="block text-xs font-semibold text-slate-700">
-                    9. Nomor HP 2 (WAJIB AKTIF) <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    id="eform-hp2"
-                    type="tel"
-                    inputMode="tel"
-                    value={phone2}
-                    onBlur={() => markTouched('phone2')}
-                    onChange={(e) => setPhone2(e.target.value)}
-                    placeholder="0813xxxxxxxx (WhatsApp aktif)"
-                    className={`w-full min-h-[44px] px-3.5 py-2 rounded-lg border bg-white text-sm tabular-nums focus:outline-none focus:border-[#F36B21] ${
-                      getFieldError('phone2') ? 'border-rose-400' : 'border-[#E8E8E8]'
-                    }`}
-                  />
-                  {getFieldError('phone2') && (
-                    <p className="text-xs text-rose-600">{getFieldError('phone2')}</p>
-                  )}
-                </div>
-              </div>
-              <p className="text-[11px] text-slate-600 bg-[#F7F8FA] border border-[#E8E8E8] rounded-lg px-3 py-2">
-                Catatan: Jika hanya memiliki 1 nomor HP, isi kedua kolom dengan nomor yang sama.
-              </p>
-            </div>
-
-            {/* 10. Email */}
-            <div className="space-y-1">
-              <label htmlFor="eform-email" className="block text-xs font-semibold text-slate-700">
-                10. Email <span className="text-rose-500">*</span>
-              </label>
-              <input
-                id="eform-email"
-                type="email"
-                value={email}
-                onBlur={() => markTouched('email')}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="nama@email.com"
-                className={`w-full min-h-[44px] px-3.5 py-2 rounded-lg border bg-white text-sm focus:outline-none focus:border-[#F36B21] ${
-                  getFieldError('email') ? 'border-rose-400' : 'border-[#E8E8E8]'
-                }`}
-              />
-              {getFieldError('email') && (
-                <p className="text-xs text-rose-600">{getFieldError('email')}</p>
-              )}
-            </div>
-
-            {/* 11. Paket internet (Input manual Mbps + Metode bayar Bulanan/Tahunan) */}
-            <div className="p-4 rounded-xl bg-[#F7F8FA] border border-[#E8E8E8] space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Wifi className="w-4 h-4 text-[#F36B21]" />
-                  <span className="text-xs font-bold text-[#202124]">
-                    11. Paket internet <span className="text-rose-500">*</span>
-                  </span>
-                </div>
-                <span className="text-[11px] text-slate-500">
-                  STB TV sementara tidak tersedia
-                </span>
-              </div>
-
-              {/* Kecepatan paket (manual Mbps input) */}
-              <div className="space-y-1.5">
-                <label htmlFor="eform-speed" className="block text-xs font-medium text-slate-700">
-                  Kecepatan paket (dalam Mbps) <span className="text-rose-500">*</span>
-                </label>
-                <div className="relative">
-                  <input
-                    id="eform-speed"
-                    type="text"
-                    inputMode="numeric"
-                    value={packageSpeedInput}
-                    onBlur={() => markTouched('packageSpeed')}
-                    onChange={(e) => setPackageSpeedInput(e.target.value.replace(/\D/g, ''))}
-                    placeholder="Contoh: 50, 75, 100, 200, 300"
-                    className={`w-full min-h-[44px] pl-3.5 pr-16 py-2 rounded-lg border bg-white text-sm font-semibold tabular-nums focus:outline-none focus:border-[#F36B21] ${
-                      getFieldError('packageSpeed') ? 'border-rose-400' : 'border-[#E8E8E8]'
-                    }`}
-                  />
-                  <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">
-                    Mbps
-                  </span>
-                </div>
-                {getFieldError('packageSpeed') && (
-                  <p className="text-xs text-rose-600">{getFieldError('packageSpeed')}</p>
-                )}
-              </div>
-
-              {/* Metode pembayaran */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-medium text-slate-700">
-                  Metode pembayaran <span className="text-rose-500">*</span>
-                </label>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod('Bulanan')}
-                    className={`min-h-[44px] px-3.5 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
-                      paymentMethod === 'Bulanan'
-                        ? 'bg-orange-50 border-[#F36B21] text-[#C84E0E]'
-                        : 'bg-white border-[#E8E8E8] text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="text-xs font-bold">Bulanan</div>
-                    <div className="text-[11px] opacity-80">Pembayaran setiap bulan</div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod('Tahunan')}
-                    className={`min-h-[44px] px-3.5 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
-                      paymentMethod === 'Tahunan'
-                        ? 'bg-emerald-50 border-[#269B63] text-[#196E45]'
-                        : 'bg-white border-[#E8E8E8] text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="text-xs font-bold">Tahunan</div>
-                    <div className="text-[11px] opacity-80">Pembayaran per tahun</div>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* 12. Pernah berlangganan internet Oxygen sebelumnya? */}
-            <div className="space-y-2.5">
-              <label className="block text-sm font-semibold text-[#202124]">
-                12. Apakah Bapak/Ibu sudah pernah berlangganan internet Oxygen sebelumnya?{' '}
-                <span className="text-rose-500">*</span>
-              </label>
-              <div className="grid grid-cols-2 gap-2.5">
-                {(['Belum', 'Sudah'] as YesNoChoice[]).map((choice) => (
-                  <button
-                    key={choice}
-                    type="button"
-                    onClick={() => setPreviousOxygenCustomer(choice)}
-                    className={`min-h-[42px] px-4 py-2 rounded-lg border text-sm font-semibold transition-colors cursor-pointer ${
-                      previousOxygenCustomer === choice
-                        ? 'bg-orange-50 border-[#F36B21] text-[#C84E0E]'
-                        : 'bg-white border-[#E8E8E8] text-slate-700 hover:bg-[#F7F8FA]'
-                    }`}
-                  >
-                    {choice}
-                  </button>
-                ))}
-              </div>
-
-              {previousOxygenCustomer === 'Sudah' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  <div className="space-y-1">
-                    <label className="block text-xs font-medium text-slate-700">
-                      Nomor pelanggan lama (opsional)
-                    </label>
-                    <input
-                      type="text"
-                      value={oldCustomerNumber}
-                      onChange={(e) => setOldCustomerNumber(e.target.value)}
-                      placeholder="Contoh: 10023456"
-                      className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E8E8E8] bg-[#F7F8FA] text-sm font-mono tabular-nums focus:bg-white focus:outline-none focus:border-[#F36B21]"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="block text-xs font-medium text-slate-700">
-                      Keterangan tambahan (opsional)
-                    </label>
-                    <input
-                      type="text"
-                      value={previousOxygenNote}
-                      onChange={(e) => setPreviousOxygenNote(e.target.value)}
-                      placeholder="Contoh: Pindah rumah / pasang baru"
-                      className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-[#E8E8E8] bg-[#F7F8FA] text-sm focus:bg-white focus:outline-none focus:border-[#F36B21]"
-                    />
-                  </div>
-                </div>
-              )}
             </div>
           </div>
 
-          {/* 4. UPLOAD DOKUMEN DAN LOKASI */}
-          <section className="bg-white border border-[#E8E8E8] rounded-xl p-5 sm:p-6 space-y-5">
-            <div className="border-b border-[#E8E8E8] pb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-[#202124]">
-                UPLOAD DOKUMEN DAN LOKASI PEMASANGAN
-              </h2>
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#269B63]">
-                <Lock className="w-3.5 h-3.5" />
-                <span>Penyimpanan Privat</span>
-              </span>
-            </div>
-
-            {/* Link lokasi pemasangan Google Maps */}
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label htmlFor="eform-maps" className="block text-xs font-semibold text-slate-700">
-                  Link lokasi pemasangan Google Maps <span className="text-rose-500">*</span>
-                </label>
-                <button
-                  type="button"
-                  onClick={openGoogleMapsHelper}
-                  className="text-xs font-semibold text-[#F36B21] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <MapPin className="w-3.5 h-3.5" />
-                  <span>Cari di Google Maps</span>
-                </button>
-              </div>
-              <input
-                id="eform-maps"
-                type="url"
-                value={mapsUrl}
-                onBlur={() => markTouched('mapsUrl')}
-                onChange={(e) => setMapsUrl(e.target.value)}
-                placeholder="https://maps.app.goo.gl/... atau -6.200000, 106.816666"
-                className={`w-full min-h-[44px] px-3.5 py-2 rounded-lg border bg-white text-sm focus:outline-none focus:border-[#F36B21] ${
-                  getFieldError('mapsUrl') ? 'border-rose-400' : 'border-[#E8E8E8]'
-                }`}
-              />
-              {getFieldError('mapsUrl') && (
-                <p className="text-xs text-rose-600">{getFieldError('mapsUrl')}</p>
-              )}
-              {mapsPreviewHref && (
-                <a
-                  href={mapsPreviewHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#269B63] hover:underline pt-0.5"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Preview Titik Google Maps</span>
-                </a>
-              )}
-            </div>
-
-            {/* Foto KTP/SIM */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-[#202124]">
-                  Foto KTP/SIM <span className="text-rose-500">*</span>
-                </label>
-                <span className="text-[11px] text-slate-500">JPG, JPEG, PNG, PDF · Maks 5 MB</span>
-              </div>
-
-              <input
-                ref={ktpInputRef}
-                type="file"
-                accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
-                onChange={(e) => handleFileChange('ktp_sim', e.target.files?.[0])}
-                className="hidden"
-              />
-
-              {!ktpFile ? (
-                <button
-                  type="button"
-                  onClick={() => ktpInputRef.current?.click()}
-                  className={`w-full min-h-[96px] p-4 rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-1.5 text-center transition-colors cursor-pointer ${
-                    getFieldError('ktp_sim')
-                      ? 'border-rose-300 bg-rose-50/40'
-                      : 'border-[#E8E8E8] bg-[#F7F8FA] hover:border-[#F36B21]/60'
-                  }`}
-                >
-                  <Upload className="w-5 h-5 text-[#F36B21]" />
-                  <span className="text-xs font-semibold text-[#202124]">
-                    Klik untuk unggah Foto KTP / SIM
-                  </span>
+          {/* RIGHT COLUMN: PAKET & RIWAYAT (11–12), UPLOAD DOKUMEN & LOKASI, PERSETUJUAN & KIRIM */}
+          <div className="space-y-4 lg:col-span-4 lg:flex lg:flex-col lg:gap-3 lg:space-y-0 lg:min-h-0 lg:overflow-y-auto">
+            {/* 11 & 12. Paket Internet + Pernah Berlangganan */}
+            <div className="bg-white border border-[#E8E8E8] rounded-xl p-5 sm:p-6 lg:p-3.5 space-y-5 lg:space-y-2.5 lg:shrink-0">
+              {/* 11. Paket internet */}
+              <div className="p-4 lg:p-3 rounded-xl bg-[#F7F8FA] border border-[#E8E8E8] space-y-4 lg:space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Wifi className="w-4 h-4 text-[#F36B21]" />
+                    <span className="text-xs font-bold text-[#202124]">
+                      11. Paket internet <span className="text-rose-500">*</span>
+                    </span>
+                  </div>
                   <span className="text-[11px] text-slate-500">
-                    Pastikan NIK dan foto terlihat jelas
+                    STB TV sementara tidak tersedia
                   </span>
-                </button>
-              ) : (
-                <div className="p-3.5 rounded-xl border border-[#E8E8E8] bg-[#F7F8FA] space-y-3">
-                  {ktpPreviewUrl && !ktpIsPdf && (
-                    <img
-                      src={ktpPreviewUrl}
-                      alt="Preview Foto KTP/SIM"
-                      className="w-full max-h-52 object-contain rounded-lg bg-white border border-[#E8E8E8]"
-                    />
-                  )}
-                  {ktpPreviewUrl && ktpIsPdf && (
-                    <div className="space-y-2">
-                      <iframe
-                        src={ktpPreviewUrl}
-                        title="Preview PDF KTP/SIM"
-                        className="w-full h-48 rounded-lg bg-white border border-[#E8E8E8]"
+                </div>
+
+                {/* Kecepatan & Metode bayar: stacked on mobile, side-by-side or compact on desktop */}
+                <div className="space-y-4 lg:space-y-2">
+                  <div className="space-y-1.5 lg:space-y-1">
+                    <label htmlFor="eform-speed" className="block text-xs font-medium text-slate-700">
+                      Kecepatan paket (dalam Mbps) <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="eform-speed"
+                        type="text"
+                        inputMode="numeric"
+                        value={packageSpeedInput}
+                        onBlur={() => markTouched('packageSpeed')}
+                        onChange={(e) => setPackageSpeedInput(e.target.value.replace(/\D/g, ''))}
+                        placeholder="Contoh: 50, 75, 100, 200, 300"
+                        className={`w-full min-h-[44px] lg:min-h-[36px] pl-3.5 pr-16 py-2 lg:py-1.5 rounded-lg border bg-white text-sm lg:text-xs font-semibold tabular-nums focus:outline-none focus:border-[#F36B21] ${
+                          getFieldError('packageSpeed') ? 'border-rose-400' : 'border-[#E8E8E8]'
+                        }`}
+                      />
+                      <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-500">
+                        Mbps
+                      </span>
+                    </div>
+                    {getFieldError('packageSpeed') && (
+                      <p className="text-xs lg:text-[11px] text-rose-600">{getFieldError('packageSpeed')}</p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5 lg:space-y-1">
+                    <label className="block text-xs font-medium text-slate-700">
+                      Metode pembayaran <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="grid grid-cols-2 gap-2.5 lg:gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMethod('Bulanan')}
+                        className={`min-h-[44px] lg:min-h-[36px] px-3.5 lg:px-2.5 py-2 lg:py-1 rounded-lg border text-left transition-colors cursor-pointer ${
+                          paymentMethod === 'Bulanan'
+                            ? 'bg-orange-50 border-[#F36B21] text-[#C84E0E]'
+                            : 'bg-white border-[#E8E8E8] text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="text-xs font-bold">Bulanan</div>
+                        <div className="text-[11px] lg:text-[10px] opacity-80">Pembayaran setiap bulan</div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMethod('Tahunan')}
+                        className={`min-h-[44px] lg:min-h-[36px] px-3.5 lg:px-2.5 py-2 lg:py-1 rounded-lg border text-left transition-colors cursor-pointer ${
+                          paymentMethod === 'Tahunan'
+                            ? 'bg-emerald-50 border-[#269B63] text-[#196E45]'
+                            : 'bg-white border-[#E8E8E8] text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="text-xs font-bold">Tahunan</div>
+                        <div className="text-[11px] lg:text-[10px] opacity-80">Pembayaran per tahun</div>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 12. Pernah berlangganan internet Oxygen sebelumnya? */}
+              <div className="space-y-2.5 lg:space-y-1.5">
+                <label className="block text-sm lg:text-xs font-semibold text-[#202124]">
+                  12. Apakah Bapak/Ibu sudah pernah berlangganan internet Oxygen sebelumnya?{' '}
+                  <span className="text-rose-500">*</span>
+                </label>
+                <div className="grid grid-cols-2 gap-2.5 lg:gap-2">
+                  {(['Belum', 'Sudah'] as YesNoChoice[]).map((choice) => (
+                    <button
+                      key={choice}
+                      type="button"
+                      onClick={() => setPreviousOxygenCustomer(choice)}
+                      className={`min-h-[42px] lg:min-h-[34px] px-4 py-2 lg:py-1 rounded-lg border text-sm lg:text-xs font-semibold transition-colors cursor-pointer ${
+                        previousOxygenCustomer === choice
+                          ? 'bg-orange-50 border-[#F36B21] text-[#C84E0E]'
+                          : 'bg-white border-[#E8E8E8] text-slate-700 hover:bg-[#F7F8FA]'
+                      }`}
+                    >
+                      {choice}
+                    </button>
+                  ))}
+                </div>
+
+                {previousOxygenCustomer === 'Sudah' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 lg:gap-2 pt-1 lg:pt-0">
+                    <div className="space-y-1">
+                      <label className="block text-xs lg:text-[11px] font-medium text-slate-700">
+                        Nomor pelanggan lama (opsional)
+                      </label>
+                      <input
+                        type="text"
+                        value={oldCustomerNumber}
+                        onChange={(e) => setOldCustomerNumber(e.target.value)}
+                        placeholder="Contoh: 10023456"
+                        className="w-full min-h-[42px] lg:min-h-[34px] px-3 py-2 lg:py-1 rounded-lg border border-[#E8E8E8] bg-[#F7F8FA] text-sm lg:text-xs font-mono tabular-nums focus:bg-white focus:outline-none focus:border-[#F36B21]"
                       />
                     </div>
-                  )}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <FileText className="w-4 h-4 text-[#269B63] shrink-0" />
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-[#202124] truncate">
-                          {ktpFile.name}
+                    <div className="space-y-1">
+                      <label className="block text-xs lg:text-[11px] font-medium text-slate-700">
+                        Keterangan tambahan (opsional)
+                      </label>
+                      <input
+                        type="text"
+                        value={previousOxygenNote}
+                        onChange={(e) => setPreviousOxygenNote(e.target.value)}
+                        placeholder="Contoh: Pindah rumah / pasang baru"
+                        className="w-full min-h-[42px] lg:min-h-[34px] px-3 py-2 lg:py-1 rounded-lg border border-[#E8E8E8] bg-[#F7F8FA] text-sm lg:text-xs focus:bg-white focus:outline-none focus:border-[#F36B21]"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* 4. UPLOAD DOKUMEN DAN LOKASI */}
+            <section className="bg-white border border-[#E8E8E8] rounded-xl p-5 sm:p-6 lg:p-3.5 space-y-5 lg:space-y-2.5 lg:shrink-0">
+              <div className="border-b border-[#E8E8E8] pb-3 lg:pb-2 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm lg:text-xs font-bold text-[#202124]">
+                  UPLOAD DOKUMEN DAN LOKASI PEMASANGAN
+                </h2>
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#269B63]">
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Penyimpanan Privat</span>
+                </span>
+              </div>
+
+              {/* Link lokasi pemasangan Google Maps */}
+              <div className="space-y-1.5 lg:space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label htmlFor="eform-maps" className="block text-xs font-semibold text-slate-700">
+                    Link lokasi pemasangan Google Maps <span className="text-rose-500">*</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={openGoogleMapsHelper}
+                    className="text-xs lg:text-[11px] font-semibold text-[#F36B21] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <MapPin className="w-3.5 h-3.5" />
+                    <span>Cari di Google Maps</span>
+                  </button>
+                </div>
+                <input
+                  id="eform-maps"
+                  type="url"
+                  value={mapsUrl}
+                  onBlur={() => markTouched('mapsUrl')}
+                  onChange={(e) => setMapsUrl(e.target.value)}
+                  placeholder="https://maps.app.goo.gl/... atau -6.200000, 106.816666"
+                  className={`w-full min-h-[44px] lg:min-h-[36px] px-3.5 lg:px-3 py-2 lg:py-1.5 rounded-lg border bg-white text-sm lg:text-xs focus:outline-none focus:border-[#F36B21] ${
+                    getFieldError('mapsUrl') ? 'border-rose-400' : 'border-[#E8E8E8]'
+                  }`}
+                />
+                {getFieldError('mapsUrl') && (
+                  <p className="text-xs lg:text-[11px] text-rose-600">{getFieldError('mapsUrl')}</p>
+                )}
+                {mapsPreviewHref && (
+                  <a
+                    href={mapsPreviewHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-xs lg:text-[11px] font-semibold text-[#269B63] hover:underline pt-0.5"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Preview Titik Google Maps</span>
+                  </a>
+                )}
+              </div>
+
+              {/* Foto KTP/SIM & Foto rumah tampak depan (Stacked on mobile, 2 cols side-by-side on desktop) */}
+              <div className="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-2.5">
+                {/* Foto KTP/SIM */}
+                <div className="space-y-2 lg:space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-[#202124]">
+                      Foto KTP/SIM <span className="text-rose-500">*</span>
+                    </label>
+                    <span className="text-[11px] lg:text-[10px] text-slate-500">Maks 5 MB</span>
+                  </div>
+
+                  <input
+                    ref={ktpInputRef}
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+                    onChange={(e) => handleFileChange('ktp_sim', e.target.files?.[0])}
+                    className="hidden"
+                  />
+
+                  {!ktpFile ? (
+                    <button
+                      type="button"
+                      onClick={() => ktpInputRef.current?.click()}
+                      className={`w-full min-h-[96px] lg:min-h-[76px] p-4 lg:p-2.5 rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-1.5 lg:gap-1 text-center transition-colors cursor-pointer ${
+                        getFieldError('ktp_sim')
+                          ? 'border-rose-300 bg-rose-50/40'
+                          : 'border-[#E8E8E8] bg-[#F7F8FA] hover:border-[#F36B21]/60'
+                      }`}
+                    >
+                      <Upload className="w-5 h-5 lg:w-4 lg:h-4 text-[#F36B21]" />
+                      <span className="text-xs lg:text-[11px] font-semibold text-[#202124]">
+                        Unggah Foto KTP / SIM
+                      </span>
+                      <span className="text-[11px] lg:text-[10px] text-slate-500">
+                        JPG, PNG, atau PDF
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="p-3.5 lg:p-2 rounded-xl border border-[#E8E8E8] bg-[#F7F8FA] space-y-3 lg:space-y-1.5">
+                      {ktpPreviewUrl && !ktpIsPdf && (
+                        <img
+                          src={ktpPreviewUrl}
+                          alt="Preview Foto KTP/SIM"
+                          className="w-full max-h-52 lg:max-h-14 object-contain rounded-lg bg-white border border-[#E8E8E8]"
+                        />
+                      )}
+                      {ktpPreviewUrl && ktpIsPdf && (
+                        <div className="space-y-2 lg:hidden">
+                          <iframe
+                            src={ktpPreviewUrl}
+                            title="Preview PDF KTP/SIM"
+                            className="w-full h-48 rounded-lg bg-white border border-[#E8E8E8]"
+                          />
                         </div>
-                        <div className="text-[11px] text-slate-500 tabular-nums">
-                          {(ktpFile.size / 1024 / 1024).toFixed(2)} MB
+                      )}
+                      <div className="flex flex-wrap items-center justify-between gap-2 lg:gap-1">
+                        <div className="flex items-center gap-2 lg:gap-1.5 min-w-0">
+                          <FileText className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-[#269B63] shrink-0" />
+                          <div className="min-w-0">
+                            <div className="text-xs lg:text-[11px] font-semibold text-[#202124] truncate">
+                              {ktpFile.name}
+                            </div>
+                            <div className="text-[11px] lg:text-[10px] text-slate-500 tabular-nums">
+                              {(ktpFile.size / 1024 / 1024).toFixed(2)} MB
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 lg:gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => ktpInputRef.current?.click()}
+                            className="min-h-[34px] lg:min-h-[28px] px-3 lg:px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-[#E8E8E8] text-xs lg:text-[11px] font-semibold text-[#202124] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            <span>Ganti</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveFile('ktp_sim')}
+                            className="min-h-[34px] lg:min-h-[28px] px-3 lg:px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs lg:text-[11px] font-semibold text-rose-700 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 lg:w-3 lg:h-3" />
+                            <span>Hapus</span>
+                          </button>
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => ktpInputRef.current?.click()}
-                        className="min-h-[34px] px-3 py-1 rounded-lg bg-white hover:bg-slate-100 border border-[#E8E8E8] text-xs font-semibold text-[#202124] inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <RefreshCw className="w-3 h-3" />
-                        <span>Ganti</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveFile('ktp_sim')}
-                        className="min-h-[34px] px-3 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-semibold text-rose-700 inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Hapus</span>
-                      </button>
-                    </div>
-                  </div>
+                  )}
+                  {getFieldError('ktp_sim') && (
+                    <p className="text-xs lg:text-[11px] text-rose-600">{getFieldError('ktp_sim')}</p>
+                  )}
                 </div>
-              )}
-              {getFieldError('ktp_sim') && (
-                <p className="text-xs text-rose-600">{getFieldError('ktp_sim')}</p>
-              )}
-            </div>
 
-            {/* Foto rumah tampak depan */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-[#202124]">
-                  Foto rumah tampak depan
-                </label>
-                <span className="text-[11px] text-slate-500">Opsional · JPG, JPEG, PNG · Maks 5 MB</span>
+                {/* Foto rumah tampak depan */}
+                <div className="space-y-2 lg:space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-[#202124]">
+                      Foto rumah depan
+                    </label>
+                    <span className="text-[11px] lg:text-[10px] text-slate-500">Opsional</span>
+                  </div>
+
+                  <input
+                    ref={houseInputRef}
+                    type="file"
+                    accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                    onChange={(e) => handleFileChange('house_front', e.target.files?.[0])}
+                    className="hidden"
+                  />
+
+                  {!houseFile ? (
+                    <button
+                      type="button"
+                      onClick={() => houseInputRef.current?.click()}
+                      className={`w-full min-h-[96px] lg:min-h-[76px] p-4 lg:p-2.5 rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-1.5 lg:gap-1 text-center transition-colors cursor-pointer ${
+                        getFieldError('house_front')
+                          ? 'border-rose-300 bg-rose-50/40'
+                          : 'border-[#E8E8E8] bg-[#F7F8FA] hover:border-[#F36B21]/60'
+                      }`}
+                    >
+                      <Upload className="w-5 h-5 lg:w-4 lg:h-4 text-[#F36B21]" />
+                      <span className="text-xs lg:text-[11px] font-semibold text-[#202124]">
+                        Unggah Foto Rumah
+                      </span>
+                      <span className="text-[11px] lg:text-[10px] text-slate-500">
+                        JPG, PNG (Maks 5 MB)
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="p-3.5 lg:p-2 rounded-xl border border-[#E8E8E8] bg-[#F7F8FA] space-y-3 lg:space-y-1.5">
+                      {housePreviewUrl && (
+                        <img
+                          src={housePreviewUrl}
+                          alt="Preview Foto Rumah Tampak Depan"
+                          className="w-full max-h-52 lg:max-h-14 object-contain rounded-lg bg-white border border-[#E8E8E8]"
+                        />
+                      )}
+                      <div className="flex flex-wrap items-center justify-between gap-2 lg:gap-1">
+                        <div className="flex items-center gap-2 lg:gap-1.5 min-w-0">
+                          <FileText className="w-4 h-4 lg:w-3.5 lg:h-3.5 text-[#269B63] shrink-0" />
+                          <div className="min-w-0">
+                            <div className="text-xs lg:text-[11px] font-semibold text-[#202124] truncate">
+                              {houseFile.name}
+                            </div>
+                            <div className="text-[11px] lg:text-[10px] text-slate-500 tabular-nums">
+                              {(houseFile.size / 1024 / 1024).toFixed(2)} MB
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 lg:gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => houseInputRef.current?.click()}
+                            className="min-h-[34px] lg:min-h-[28px] px-3 lg:px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-[#E8E8E8] text-xs lg:text-[11px] font-semibold text-[#202124] inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            <span>Ganti</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveFile('house_front')}
+                            className="min-h-[34px] lg:min-h-[28px] px-3 lg:px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs lg:text-[11px] font-semibold text-rose-700 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 lg:w-3 lg:h-3" />
+                            <span>Hapus</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  {getFieldError('house_front') && (
+                    <p className="text-xs lg:text-[11px] text-rose-600">{getFieldError('house_front')}</p>
+                  )}
+                </div>
               </div>
 
-              <input
-                ref={houseInputRef}
-                type="file"
-                accept=".jpg,.jpeg,.png,image/jpeg,image/png"
-                onChange={(e) => handleFileChange('house_front', e.target.files?.[0])}
-                className="hidden"
-              />
+              <div className="p-3 lg:hidden rounded-lg bg-[#F7F8FA] border border-[#E8E8E8] text-[11px] text-slate-600 flex items-start gap-2">
+                <ShieldCheck className="w-4 h-4 text-[#269B63] shrink-0 mt-0.5" />
+                <span>
+                  Seluruh dokumen tersimpan secara privat di server dan hanya digunakan untuk keperluan verifikasi pemasangan layanan Oxygen.id.
+                </span>
+              </div>
+            </section>
 
-              {!houseFile ? (
-                <button
-                  type="button"
-                  onClick={() => houseInputRef.current?.click()}
-                  className={`w-full min-h-[96px] p-4 rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-1.5 text-center transition-colors cursor-pointer ${
-                    getFieldError('house_front')
-                      ? 'border-rose-300 bg-rose-50/40'
-                      : 'border-[#E8E8E8] bg-[#F7F8FA] hover:border-[#F36B21]/60'
+            {/* 5. PERSETUJUAN PELANGGAN & KIRIM FORMULIR */}
+            <section className="bg-white border border-[#E8E8E8] rounded-xl p-5 sm:p-6 lg:p-3.5 space-y-4 lg:space-y-2.5 lg:flex-1 lg:flex lg:flex-col lg:justify-between">
+              {submitError && (
+                <div
+                  role="alert"
+                  className="hidden lg:flex p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-[11px] items-start gap-2"
+                >
+                  <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
+                  <span>{submitError}</span>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <label
+                  className={`flex items-start gap-3 p-3.5 lg:p-2.5 rounded-xl border cursor-pointer transition-colors ${
+                    consentAccepted
+                      ? 'bg-emerald-50/60 border-[#269B63]/50'
+                      : 'bg-[#F7F8FA] border-[#E8E8E8]'
                   }`}
                 >
-                  <Upload className="w-5 h-5 text-[#F36B21]" />
-                  <span className="text-xs font-semibold text-[#202124]">
-                    Klik untuk unggah Foto rumah tampak depan
+                  <input
+                    type="checkbox"
+                    checked={consentAccepted}
+                    onChange={(e) => {
+                      markTouched('consentAccepted');
+                      setConsentAccepted(e.target.checked);
+                    }}
+                    className="mt-0.5 w-4 h-4 accent-[#F36B21] rounded shrink-0 cursor-pointer"
+                  />
+                  <span className="text-xs sm:text-sm lg:text-[11.5px] font-medium text-[#202124] leading-relaxed lg:leading-snug">
+                    {CONSENT_TEXT}
                   </span>
-                  <span className="text-[11px] text-slate-500">
-                    Untuk verifikasi alamat dan akses teknisi pemasangan
-                  </span>
-                </button>
-              ) : (
-                <div className="p-3.5 rounded-xl border border-[#E8E8E8] bg-[#F7F8FA] space-y-3">
-                  {housePreviewUrl && (
-                    <img
-                      src={housePreviewUrl}
-                      alt="Preview Foto Rumah Tampak Depan"
-                      className="w-full max-h-52 object-contain rounded-lg bg-white border border-[#E8E8E8]"
-                    />
-                  )}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <FileText className="w-4 h-4 text-[#269B63] shrink-0" />
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-[#202124] truncate">
-                          {houseFile.name}
-                        </div>
-                        <div className="text-[11px] text-slate-500 tabular-nums">
-                          {(houseFile.size / 1024 / 1024).toFixed(2)} MB
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => houseInputRef.current?.click()}
-                        className="min-h-[34px] px-3 py-1 rounded-lg bg-white hover:bg-slate-100 border border-[#E8E8E8] text-xs font-semibold text-[#202124] inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <RefreshCw className="w-3 h-3" />
-                        <span>Ganti</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveFile('house_front')}
-                        className="min-h-[34px] px-3 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-xs font-semibold text-rose-700 inline-flex items-center gap-1 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Hapus</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-              {getFieldError('house_front') && (
-                <p className="text-xs text-rose-600">{getFieldError('house_front')}</p>
-              )}
-            </div>
-
-            <div className="p-3 rounded-lg bg-[#F7F8FA] border border-[#E8E8E8] text-[11px] text-slate-600 flex items-start gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#269B63] shrink-0 mt-0.5" />
-              <span>
-                Seluruh dokumen tersimpan secara privat di server dan hanya digunakan untuk keperluan verifikasi pemasangan layanan Oxygen.id.
-              </span>
-            </div>
-          </section>
-
-          {/* 5. PERSETUJUAN PELANGGAN & KIRIM FORMULIR */}
-          <section className="bg-white border border-[#E8E8E8] rounded-xl p-5 sm:p-6 space-y-4">
-            <label
-              className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors ${
-                consentAccepted
-                  ? 'bg-emerald-50/60 border-[#269B63]/50'
-                  : 'bg-[#F7F8FA] border-[#E8E8E8]'
-              }`}
-            >
-              <input
-                type="checkbox"
-                checked={consentAccepted}
-                onChange={(e) => {
-                  markTouched('consentAccepted');
-                  setConsentAccepted(e.target.checked);
-                }}
-                className="mt-0.5 w-4 h-4 accent-[#F36B21] rounded shrink-0 cursor-pointer"
-              />
-              <span className="text-xs sm:text-sm font-medium text-[#202124] leading-relaxed">
-                {CONSENT_TEXT}
-              </span>
-            </label>
-            {getFieldError('consentAccepted') && (
-              <p className="text-xs text-rose-600">{getFieldError('consentAccepted')}</p>
-            )}
-
-            {!isFormComplete && (
-              <div className="px-3.5 py-2.5 rounded-lg bg-slate-50 border border-[#E8E8E8] text-xs text-slate-600 flex items-center justify-between gap-2">
-                <span>
-                  Lengkapi semua kolom wajib, Foto KTP/SIM, link Maps, dan persetujuan untuk mengaktifkan tombol kirim.
-                </span>
-                <span className="font-bold text-[#F36B21] tabular-nums shrink-0">
-                  {missingCount} belum lengkap
-                </span>
+                </label>
+                {getFieldError('consentAccepted') && (
+                  <p className="text-xs lg:text-[11px] text-rose-600">{getFieldError('consentAccepted')}</p>
+                )}
               </div>
-            )}
 
-            <button
-              type="submit"
-              disabled={!isFormComplete || isSubmitting}
-              className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#F36B21] hover:bg-[#dc5b16] disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-sm font-bold tracking-wide flex items-center justify-center gap-2 transition-colors cursor-pointer"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>MENGIRIM FORMULIR...</span>
-                </>
-              ) : (
-                <>
-                  <Send className="w-4 h-4" />
-                  <span>KIRIM FORMULIR</span>
-                </>
-              )}
-            </button>
-          </section>
+              <div className="space-y-2">
+                {!isFormComplete && (
+                  <div className="px-3.5 lg:px-2.5 py-2.5 lg:py-1.5 rounded-lg bg-slate-50 border border-[#E8E8E8] text-xs lg:text-[11px] text-slate-600 flex items-center justify-between gap-2">
+                    <span className="lg:truncate">
+                      Lengkapi kolom wajib, Foto KTP/SIM, link Maps & persetujuan.
+                    </span>
+                    <span className="font-bold text-[#F36B21] tabular-nums shrink-0">
+                      {missingCount} belum lengkap
+                    </span>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={!isFormComplete || isSubmitting}
+                  className="w-full min-h-[48px] lg:min-h-[42px] px-5 py-3 lg:py-2 rounded-xl bg-[#F36B21] hover:bg-[#dc5b16] disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-sm font-bold tracking-wide flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>MENGIRIM FORMULIR...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4" />
+                      <span>KIRIM FORMULIR</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </section>
+          </div>
         </form>
       </main>
 
